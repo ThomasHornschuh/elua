@@ -3,6 +3,7 @@
 
 #include "elua_net.h"
 #include "pico_device.h"
+#include "pico_dev_loop.h"
 #include "pico_ipv4.h"
 #include "pico_socket.h"
 #include "pico_stack.h"
@@ -16,6 +17,12 @@
 #define MAX_PENDING 8
 #define READ_BUFFER_SIZE 1460
 
+#if ELUA_PICOTCP_LOG
+#define pico_boot_log(...) fprintf(stdout, __VA_ARGS__)
+#else
+#define pico_boot_log(...) do { } while(0)
+#endif
+
 typedef struct {
   int accept_request;
   struct pico_socket *sock;
@@ -24,6 +31,7 @@ typedef struct {
 
 static struct pico_stack *pico_stack;
 static struct pico_device *pico_device;
+static struct pico_device *loopback_device;
 static struct pico_ip4 local_address;
 static pending_accept_t pending_accepts[MAX_PENDING];
 static t_socketcallback socket_callback;
@@ -153,35 +161,35 @@ static int parse_ipv4(const char *text, struct pico_ip4 *address)
          pico_string_to_ipv4(text, &address->addr) >= 0;
 }
 
-static int load_ipv4_config(const char *name, uint32_t *address,
-                            uint8_t a, uint8_t b, uint8_t c, uint8_t d)
+static struct pico_ip4 configured_ipv4(uint8_t a, uint8_t b,
+                                        uint8_t c, uint8_t d)
 {
-  const char *override = getenv(name);
+  struct pico_ip4 address;
   uint8_t octets[4] = { a, b, c, d };
-  struct pico_ip4 parsed;
 
-  if( override )
-  {
-    if( !parse_ipv4(override, &parsed) )
-    {
-      fprintf(stderr, "PicoTCP-NG: invalid %s value '%s'\n", name, override);
-      return -1;
-    }
-    *address = parsed.addr;
-  }
-  else
-    memcpy(address, octets, sizeof(octets));
-  return 0;
+  memcpy(&address.addr, octets, sizeof(octets));
+  return address;
 }
 
 int elua_pico_init(void)
 {
-  struct pico_ip4 netmask;
-  struct pico_ip4 gateway = { 0 };
+#if ELUA_PICOTCP_TAP
+  struct pico_ip4 tap_address = configured_ipv4(ELUA_CONF_IPADDR0,
+                                                 ELUA_CONF_IPADDR1,
+                                                 ELUA_CONF_IPADDR2,
+                                                 ELUA_CONF_IPADDR3);
+  struct pico_ip4 tap_netmask = configured_ipv4(ELUA_CONF_NETMASK0,
+                                                 ELUA_CONF_NETMASK1,
+                                                 ELUA_CONF_NETMASK2,
+                                                 ELUA_CONF_NETMASK3);
+  struct pico_ip4 gateway = configured_ipv4(ELUA_CONF_DEFGW0,
+                                             ELUA_CONF_DEFGW1,
+                                             ELUA_CONF_DEFGW2,
+                                             ELUA_CONF_DEFGW3);
   struct pico_ipv4_link *link;
-  const char *gateway_override = getenv("ELUA_PICO_TAP_GATEWAY");
-  int initialized_device;
+#endif
 
+  pico_boot_log("PicoTCP-NG: booting stack\n");
   if( pico_stack_init(&pico_stack) != 0 || !pico_stack )
   {
     fprintf(stderr, "PicoTCP-NG: stack initialization failed\n");
@@ -191,43 +199,41 @@ int elua_pico_init(void)
     return -1;
   }
 
-  if( load_ipv4_config("ELUA_PICO_TAP_IP", &local_address.addr,
-                       ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
-                       ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3) != 0 ||
-      load_ipv4_config("ELUA_PICO_TAP_NETMASK", &netmask.addr,
-                       ELUA_CONF_NETMASK0, ELUA_CONF_NETMASK1,
-                       ELUA_CONF_NETMASK2, ELUA_CONF_NETMASK3) != 0 )
-    goto fail;
-  if( !pico_ipv4_is_unicast(local_address.addr) ||
-      !pico_ipv4_valid_netmask(netmask.addr) )
+#if ELUA_PICOTCP_LOOPBACK
   {
-    fprintf(stderr, "PicoTCP-NG: TAP IPv4 address or netmask is invalid\n");
-    goto fail;
-  }
-
-#ifdef ELUA_CONF_DEFGW0
-  if( !gateway_override )
-  {
-    uint8_t octets[4] = { ELUA_CONF_DEFGW0, ELUA_CONF_DEFGW1,
-                          ELUA_CONF_DEFGW2, ELUA_CONF_DEFGW3 };
-    memcpy(&gateway.addr, octets, sizeof(octets));
-    if( gateway.addr == 0 )
-      gateway_override = "";
+    struct pico_ip4 loopback_address = configured_ipv4(ELUA_PICOTCP_LOOPBACK_IP0,
+                                                        ELUA_PICOTCP_LOOPBACK_IP1,
+                                                        ELUA_PICOTCP_LOOPBACK_IP2,
+                                                        ELUA_PICOTCP_LOOPBACK_IP3);
+    struct pico_ip4 loopback_netmask = configured_ipv4(ELUA_PICOTCP_LOOPBACK_NETMASK0,
+                                                        ELUA_PICOTCP_LOOPBACK_NETMASK1,
+                                                        ELUA_PICOTCP_LOOPBACK_NETMASK2,
+                                                        ELUA_PICOTCP_LOOPBACK_NETMASK3);
+    loopback_device = pico_loop_create(pico_stack);
+    if( !loopback_device ||
+        pico_ipv4_link_add(pico_stack, loopback_device, loopback_address,
+                           loopback_netmask) != 0 )
+    {
+      fprintf(stderr, "PicoTCP-NG: unable to configure loopback IPv4 device\n");
+      goto fail;
+    }
+    local_address = loopback_address;
+    pico_boot_log("PicoTCP-NG: loopback %u.%u.%u.%u/%u.%u.%u.%u ready\n",
+            ELUA_PICOTCP_LOOPBACK_IP0, ELUA_PICOTCP_LOOPBACK_IP1,
+            ELUA_PICOTCP_LOOPBACK_IP2, ELUA_PICOTCP_LOOPBACK_IP3,
+            ELUA_PICOTCP_LOOPBACK_NETMASK0, ELUA_PICOTCP_LOOPBACK_NETMASK1,
+            ELUA_PICOTCP_LOOPBACK_NETMASK2, ELUA_PICOTCP_LOOPBACK_NETMASK3);
   }
 #endif
-  if( gateway_override && *gateway_override &&
-      !parse_ipv4(gateway_override, &gateway) )
-  {
-    fprintf(stderr, "PicoTCP-NG: invalid ELUA_PICO_TAP_GATEWAY value '%s'\n",
-            gateway_override);
-    goto fail;
-  }
-  if( gateway.addr && !pico_ipv4_is_unicast(gateway.addr) )
-  {
-    fprintf(stderr, "PicoTCP-NG: TAP gateway must be a unicast IPv4 address\n");
-    goto fail;
-  }
 
+#if ELUA_PICOTCP_TAP
+  if( !pico_ipv4_is_unicast(tap_address.addr) ||
+      !pico_ipv4_valid_netmask(tap_netmask.addr) ||
+      (gateway.addr && !pico_ipv4_is_unicast(gateway.addr)) )
+  {
+    fprintf(stderr, "PicoTCP-NG: board-configured TAP IPv4 settings are invalid\n");
+    goto fail;
+  }
   {
     const uint8_t *mac = platform_eth_init();
     if( !mac )
@@ -242,44 +248,47 @@ int elua_pico_init(void)
     pico_device->send = elua_pico_device_send;
     pico_device->poll = elua_pico_device_poll;
     elua_pico_device_set_destroy(pico_device);
-    if( pico_device_init(pico_stack, pico_device, getenv("ELUA_PICO_TAP"), mac) != 0 )
+    if( pico_device_init(pico_stack, pico_device, ELUA_PICOTCP_TAP_NAME, mac) != 0 )
     {
-      initialized_device = pico_get_device(pico_stack, getenv("ELUA_PICO_TAP")) ==
-                           pico_device;
-      if( !initialized_device )
-      {
-        platform_eth_close();
-        PICO_FREE(pico_device);
-        pico_device = NULL;
-      }
-      fprintf(stderr, "PicoTCP-NG: unable to initialize TAP device\n");
+      platform_eth_close();
+      PICO_FREE(pico_device);
+      pico_device = NULL;
+      fprintf(stderr, "PicoTCP-NG: unable to initialize TAP device '%s'\n",
+              ELUA_PICOTCP_TAP_NAME);
       goto fail;
     }
   }
-
-  if( pico_ipv4_link_add(pico_stack, pico_device, local_address, netmask) != 0 )
+  if( pico_ipv4_link_add(pico_stack, pico_device, tap_address, tap_netmask) != 0 )
   {
-    fprintf(stderr, "PicoTCP-NG: unable to configure the TAP IPv4 address\n");
+    fprintf(stderr, "PicoTCP-NG: unable to configure TAP IPv4 address\n");
     goto fail;
   }
   link = pico_ipv4_link_by_dev(pico_stack, pico_device);
-  if( !link )
+  if( !link ||
+      (gateway.addr && pico_ipv4_route_add(pico_stack, (struct pico_ip4){ 0 },
+                                           (struct pico_ip4){ 0 }, gateway,
+                                           1, link) != 0) )
   {
-    fprintf(stderr, "PicoTCP-NG: TAP IPv4 link is unavailable\n");
+    fprintf(stderr, "PicoTCP-NG: unable to configure TAP route\n");
     goto fail;
   }
-  if( gateway.addr &&
-      pico_ipv4_route_add(pico_stack, (struct pico_ip4){ 0 },
-                          (struct pico_ip4){ 0 }, gateway, 1, link) != 0 )
-  {
-    fprintf(stderr, "PicoTCP-NG: unable to configure the TAP gateway route\n");
-    goto fail;
-  }
+  local_address = tap_address;
+  pico_boot_log("PicoTCP-NG: TAP %s %u.%u.%u.%u/%u.%u.%u.%u ready\n",
+          ELUA_PICOTCP_TAP_NAME, ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
+          ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3, ELUA_CONF_NETMASK0,
+          ELUA_CONF_NETMASK1, ELUA_CONF_NETMASK2, ELUA_CONF_NETMASK3);
+#endif
+
+#if !ELUA_PICOTCP_LOOPBACK && !ELUA_PICOTCP_TAP
+  fprintf(stderr, "PicoTCP-NG: board configuration enables no network device\n");
+  goto fail;
+#endif
   return 0;
 
 fail:
   deinit_stack();
   pico_device = NULL;
+  loopback_device = NULL;
   return -1;
 }
 
@@ -290,7 +299,9 @@ void elua_pico_shutdown(void)
    * gone away, so only release the host device here and let process exit
    * reclaim the stack.  A reusable hardware lifecycle needs its own ordered
    * shutdown path. */
+#if ELUA_PICOTCP_TAP
   platform_eth_close();
+#endif
   pico_device = NULL;
 }
 

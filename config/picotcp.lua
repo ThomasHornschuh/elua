@@ -29,12 +29,14 @@ end
 
 print("WARNING: PicoTCP-NG is GPL-2.0-only OR GPL-3.0-only; consider the applicable GPL terms before distributing binaries that include it.")
 print("[CONFIG] Building PicoTCP-NG for the native Linux simulator.")
+local log_flags = comp.picotcp_log == 1 and "EXTRA_CFLAGS=-Ddbg=printf" or ""
 run(string.format(
-  "make -C %s PREFIX=%s CC=%s DEBUG=%d TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
-  "MCAST=0 NAT=0 DEVLOOP=0 DHCP_CLIENT=0 DHCP_SERVER=0 DNS_CLIENT=0 MDNS=0 TFTP=0 " ..
+  "make -C %s PREFIX=%s CC=%s DEBUG=%d %s TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
+  "MCAST=0 NAT=0 DEVLOOP=%d DHCP_CLIENT=0 DHCP_SERVER=0 DNS_CLIENT=0 MDNS=0 TFTP=0 " ..
   "AODV=0 OLSR=0 SNTP_CLIENT=0 IPV6=0 TUN=0 TAP=0 VDE=0 PCAP=0 PPP=0 " ..
   "6LOWPAN=0 PACKET_SOCKET=0 RAW=0 lib",
-  source_dir, build_dir, comp.CC, comp.debug and 1 or 0
+  source_dir, build_dir, comp.CC, comp.picotcp_log, log_flags,
+  comp.picotcp_loopback
 ), "PicoTCP-NG build")
 
 local prefix = source_dir .. "/" .. build_dir

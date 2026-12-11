@@ -903,15 +903,6 @@ static const LUA_REG_TYPE timer_mt_map[] =
 
 #endif 
 
-#ifdef ELUA_PICOTCP_NG
-void elua_pico_lua_hook( lua_State *L, lua_Debug *ar )
-{
-  ( void )L;
-  ( void )ar;
-  elua_pico_tick();
-}
-#endif
-
 LUALIB_API int luaopen_net( lua_State *L )
 {
 
@@ -927,11 +918,6 @@ LUALIB_API int luaopen_net( lua_State *L )
 #ifdef BUILD_PICOTCP
   luaL_rometatable( L, NET_TIMER_META_NAME, ( void* )timer_mt_map );
 #endif
-#ifdef ELUA_PICOTCP_NG
-  if( lua_gethook( L ) == NULL )
-    lua_sethook( L, elua_pico_lua_hook, LUA_MASKCOUNT, 10000 );
-#endif
-
   return 0;
 #else // #if LUA_OPTIMIZE_MEMORY > 0
   luaL_register( L, AUXLIB_NET, net_map );
@@ -956,18 +942,16 @@ LUALIB_API int luaopen_net( lua_State *L )
   MOD_REG_NUMBER( L, "NO_TIMEOUT", 0 );
   MOD_REG_NUMBER( L, "INF_TIMEOUT", PLATFORM_TIMER_INF_TIMEOUT );
 
-#ifdef ELUA_PICOTCP_NG
-  if( lua_gethook( L ) == NULL )
-    lua_sethook( L, elua_pico_lua_hook, LUA_MASKCOUNT, 10000 );
-#endif
-
   return 1;
 #endif // #if LUA_OPTIMIZE_MEMORY > 0
 }
 
 void elua_net_cleanup()
 {
-   G_state=NULL;
+   /* lua_close is about to free the registry and callback coroutine. Detach
+    * the stack callback first so later PicoTCP ticks cannot enter Lua. */
+   G_state = NULL;
+   elua_pico_set_socketcallback( NULL );
 }
 
 #else // #ifdef BUILD_UIP

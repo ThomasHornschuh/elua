@@ -3,7 +3,8 @@ set -Eeuo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 sim=${ELUA_SIM:-"$root/elua_lua_sim_picotcp.elf"}
-tap_name=${PICO_TAP_NAME:-"epico$$"}
+# Must match ELUA_PICOTCP_TAP_NAME in boards/known/sim_picotcp.lua.
+tap_name=elua0
 tap_created=0
 sim_pid=
 peer_pid=
@@ -28,7 +29,9 @@ trap cleanup EXIT
 [[ -c /dev/net/tun ]] || fail "/dev/net/tun is unavailable"
 for command in ip python3 timeout; do command -v "$command" >/dev/null || fail "required command '$command' is unavailable"; done
 [[ -x $sim ]] || fail "simulator executable not found: $sim"
-[[ $tap_name =~ ^[a-zA-Z0-9_.-]{1,15}$ ]] || fail "invalid PICO_TAP_NAME"
+if ip link show dev "$tap_name" >/dev/null 2>&1; then
+  fail "board-configured TAP interface $tap_name already exists"
+fi
 
 ip tuntap add dev "$tap_name" mode tap
 tap_created=1
@@ -64,9 +67,7 @@ done
 [[ -e $tmpdir/peer-ready ]] || fail "Linux TCP server did not begin listening"
 
 printf 'lua /rom/picotcp_tcp_client.lua\nexit\n' > "$tmpdir/input"
-timeout --signal=TERM --kill-after=2s 25s env \
-  ELUA_PICO_TAP="$tap_name" ELUA_PICO_TAP_IP=192.168.254.2 \
-  ELUA_PICO_TAP_NETMASK=255.255.255.252 \
+timeout --signal=TERM --kill-after=2s 25s \
   "$sim" < "$tmpdir/input" > "$tmpdir/sim.log" 2>&1 &
 sim_pid=$!
 

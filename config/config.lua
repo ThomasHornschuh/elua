@@ -313,7 +313,13 @@ function compile_board( fname, boardname )
   -- Return the contents of the header, as well as the name of the CPU used by this
   -- board (this information is needed by the builder) and the build information
   -- TH: Added configured IP stack
-  return { header = header, cpu = desc.cpu, multi_alloc = multi_alloc, build = desc.build,
-           ipstack= ipstack  }
+  return {
+    header = header, cpu = desc.cpu, multi_alloc = multi_alloc, build = desc.build,
+    ipstack = ipstack,
+    picotcp = {
+      loopback = glconf.ELUA_PICOTCP_LOOPBACK and glconf.ELUA_PICOTCP_LOOPBACK.value or 0,
+      log = glconf.ELUA_PICOTCP_LOG and glconf.ELUA_PICOTCP_LOG.value or 0
+    }
+  }
 end
 

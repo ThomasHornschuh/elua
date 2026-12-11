@@ -64,6 +64,12 @@ local out=''
  end 
 
  out = out ..
+      gen.simple_gen('ELUA_PICOTCP_LOOPBACK',data,generated)..
+      gen.simple_gen('ELUA_PICOTCP_LOOPBACK_IP',data,generated)..
+      gen.simple_gen('ELUA_PICOTCP_LOOPBACK_NETMASK',data,generated)..
+      gen.simple_gen('ELUA_PICOTCP_TAP',data,generated)..
+      gen.simple_gen('ELUA_PICOTCP_TAP_NAME',data,generated)..
+      gen.simple_gen('ELUA_PICOTCP_LOG',data,generated)..
       gen.simple_gen('ELUA_CONF_IPADDR',data,generated)..
       gen.simple_gen('ELUA_CONF_NETMASK',data,generated)..
       gen.simple_gen('ELUA_CONF_DEFGW',data,generated)..
@@ -284,6 +290,12 @@ function init()
       stack=at.choice_attr('ELUA_CONF_IP_STACK',{'uip','picotcp'},'uip'),
       buffered=at.bool_attr('PICOTCP_BUFFERED',false),
       buffers=at.int_attr('PIOCTCP_NUMBUFFERS',4,32,8),
+      loopback = at.make_optional(at.bool_attr('ELUA_PICOTCP_LOOPBACK',false)),
+      loopback_ip = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_IP')),
+      loopback_netmask = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_NETMASK')),
+      tap = at.make_optional(at.bool_attr('ELUA_PICOTCP_TAP',false)),
+      tap_name = at.make_optional(at.string_attr('ELUA_PICOTCP_TAP_NAME',15)),
+      log = at.make_optional(at.bool_attr('ELUA_PICOTCP_LOG',false)),
       ip = at.ip_attr( 'ELUA_CONF_IPADDR' ),
       netmask = at.ip_attr( 'ELUA_CONF_NETMASK' ),
       gw = at.ip_attr( 'ELUA_CONF_DEFGW' ),

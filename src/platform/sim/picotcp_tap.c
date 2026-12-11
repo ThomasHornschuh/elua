@@ -27,7 +27,7 @@ static uint8_t device_mac[6];
 
 const u8 *platform_eth_init(void)
 {
-  const char *selected = getenv("ELUA_PICO_TAP");
+  const char *selected = ELUA_PICOTCP_TAP_NAME;
   struct ifreq request;
   char sysfs_path[sizeof("/sys/class/net/") + IFNAMSIZ + sizeof("/tun_flags")];
   int control_fd;
@@ -35,14 +35,14 @@ const u8 *platform_eth_init(void)
 
   if( !selected || !*selected )
   {
-    fprintf(stderr, "PicoTCP-NG: set ELUA_PICO_TAP to an existing Linux TAP interface\n");
+    fprintf(stderr, "PicoTCP-NG: board-configured TAP interface name is empty\n");
     return NULL;
   }
   name_len = strnlen(selected, IFNAMSIZ);
   if( name_len == 0 || name_len >= IFNAMSIZ ||
       strspn(selected, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != name_len )
   {
-    fprintf(stderr, "PicoTCP-NG: ELUA_PICO_TAP must be a 1-15 character Linux interface name\n");
+    fprintf(stderr, "PicoTCP-NG: board-configured TAP interface name must be 1-15 valid Linux characters\n");
     return NULL;
   }
   if( if_nametoindex(selected) == 0 )

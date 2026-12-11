@@ -32,10 +32,11 @@ PicoTCP-NG revision; later builds reuse that checkout. To refresh a damaged
 checkout, remove the ignored `picotcp/` directory and rebuild. The static
 PicoTCP-NG library is built from that source for the native Linux target.
 
-PicoTCP-NG is currently supported only for this native Linux profile. The
-Bonfire Arty PicoTCP configuration and all other PicoTCP targets fail early
-with an unsupported-profile diagnostic; the legacy Bonfire adapter is not
-silently compiled against the new API. The profile uses static IPv4 and does not enable DHCP, DNS, mDNS, TFTP, or IPv6.
+PicoTCP-NG is currently supported only for the native Linux simulator
+profiles. The Bonfire Arty PicoTCP configuration and all other PicoTCP targets
+fail early with an unsupported-profile diagnostic; the legacy Bonfire adapter
+is not silently compiled against the new API. The profiles use static IPv4 and
+do not enable DHCP, DNS, mDNS, TFTP, or IPv6.
 Synchronous `net.lookup` accepts numeric IPv4 addresses only; asynchronous DNS
 lookup is unsupported and `net.nameserver` returns `-1`. `net.recv` supports a
 byte count, not line mode. `net.debug` has no logging backend and specifying a
@@ -44,46 +45,54 @@ options remain available through the Lua `net` constants and methods. The eLua
 `net` socket, TCP, UDP, close, timer, and socket callback surface remains
 available.
 
-## Runtime TAP configuration
+## Board-configured loopback and TAP devices
 
-Linux TAP support requires `/dev/net/tun`, an existing TAP interface, and
-permission to attach to it. Create and configure the TAP interface separately;
-eLua never selects a physical interface, creates a bridge, adds a host default
-route, or changes DNS. The interface name is required at runtime:
+`boards/known/sim_picotcp.lua` is the authoritative configuration for every
+PicoTCP-NG device and IPv4 value. It enables both the internal PicoTCP loopback
+interface (`127.0.0.1/8`) and the Linux TAP interface (`elua0`,
+`192.168.254.2/30`, no gateway). The profile prints its stack boot and device
+configuration to the simulator console. It intentionally has no
+`ELUA_PICO_TAP*` environment overrides and no separate Makefile configuration
+path: edit the Lua board definition and rebuild to change topology, addresses,
+netmasks, gateway, interface name, enabled devices, or PicoTCP logging.
+
+`board=sim_picotcp_loopback` is a separate board profile with only the internal
+loopback device. It neither opens nor requires `/dev/net/tun`, so it is suitable
+for unprivileged one-process TCP tests. Build it with:
+
+```sh
+lua5.1 build_elua.lua board=sim_picotcp_loopback lua_version=lua55 \
+  build_mode=build_dir_linearized build_dir=.build-sim-picotcp-loopback \
+  romfs_dir=tests/picotcp_romfs
+```
+
+For the TAP-enabled board, create the Linux peer interface with the same name
+and matching private address declared by the board; eLua never selects a
+physical interface, creates a bridge, changes a default route, or changes DNS:
 
 ```sh
 sudo ip tuntap add dev elua0 mode tap
 sudo ip address add 192.168.254.1/30 dev elua0
 sudo ip link set dev elua0 up
-sudo env ELUA_PICO_TAP=elua0 ./elua_lua_sim_picotcp.elf
-```
-
-`ELUA_PICO_TAP` must name an existing Linux TAP interface and be 1–15 valid
-interface-name characters. Missing `/dev/net/tun`, nonexistent/non-TAP
-interfaces, invalid names, and attach errors are reported before the simulator
-shell starts. The simulator attaches to that TAP and polls non-blockingly.
-
-By default, the profile uses `192.168.254.2/24` and no gateway. Runtime
-overrides are `ELUA_PICO_TAP_IP`, `ELUA_PICO_TAP_NETMASK`, and optional
-`ELUA_PICO_TAP_GATEWAY`. These configure PicoTCP only; they do not change host
-addresses, routes, or DNS. Use an isolated, unused subnet. Remove manually
-created interfaces when finished:
-
-```sh
+sudo ./elua_lua_sim_picotcp.elf
+# Remove it when finished:
 sudo ip link delete dev elua0
 ```
 
-PicoTCP polling and protocol timers run in the simulator's safe execution
-context: a Lua VM instruction hook services the stack while Lua code runs,
-blocking network operations poll while waiting, and the shell polls while idle.
-The host timer signal does not call PicoTCP or execute Lua network callbacks.
+A missing `/dev/net/tun`, nonexistent/non-TAP `elua0`, or down interface is
+reported before the simulator shell starts. Lua applications own normal
+PicoTCP polling and should call `net.tick()` from their event loop, coroutine
+dispatcher, or timer callback. Blocking network operations poll while waiting;
+the simulator shell also polls while idle so interactive use can receive
+traffic. The host timer signal does not call PicoTCP or execute Lua network
+callbacks.
 
 ## TCP over TAP integration check
 
 Build the profile with `romfs_dir=tests/picotcp_romfs` as shown above. The
-privileged helper creates one disposable TAP interface, configures only its
-private point-to-point address, runs the Lua TCP server against a local Linux
-peer, and removes the interface with a shell trap:
+privileged helper creates the board-configured TAP interface, configures its
+matching private peer address, runs an eLua TCP client against a local Linux
+server, and removes the interface with a shell trap:
 
 ```sh
 sudo env ELUA_SIM="$PWD/elua_lua_sim_picotcp.elf" \
@@ -100,6 +109,23 @@ the unprivileged build do not invoke this helper or require TAP privileges.
 The check establishes local TCP/IP connectivity only. It does not validate
 Internet access, DHCP, DNS, hardware Ethernet, or Bonfire interoperability.
 
+## Unprivileged loopback integration check
+
+The loopback-only board runs an eLua TCP listener and an eLua TCP client in the
+same PicoTCP-NG stack over `127.0.0.1`. It does not use TAP or require root:
+
+```sh
+bash tests/picotcp_sim_loopback.sh
+```
+
+The test expects `elua_lua_sim_picotcp_loopback.elf` built with
+`romfs_dir=tests/picotcp_romfs`. Its Lua fixture runs for about 30 seconds,
+uses a Lua dispatcher plus sender/receiver coroutines, queues `net.callback`
+events before acting on them, prints timestamped progress logs, and emits
+`PASS:` after deterministic request/response exchanges. This validates
+PicoTCP-NG's internal loop device; run the privileged TAP check as well when
+validating the Linux device adapter.
+
 ## SD-card network examples
 
 `sim_picotcp` enables the same MMC/FAT component as `sim`, so it mounts a FAT
@@ -113,7 +139,7 @@ ELUA_EXAMPLES_DIR=/path/to/elua_examples \
 mkdir -p /tmp/picotcp-run
 cp /tmp/picotcp-sdcard.img /tmp/picotcp-run/sdcard.img
 cd /tmp/picotcp-run
-sudo env ELUA_PICO_TAP=elua0 /path/to/elua/elua_lua_sim_picotcp.elf
+sudo /path/to/elua/elua_lua_sim_picotcp.elf
 ```
 
 The generator requires `truncate`, `mformat`, `mmd`, and `mcopy`; it refuses to

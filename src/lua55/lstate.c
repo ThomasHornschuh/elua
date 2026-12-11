@@ -27,6 +27,10 @@
 #include "ltable.h"
 #include "ltm.h"
 
+#ifdef BUILD_TCPIP
+extern void elua_net_cleanup (void);
+#endif
+
 
 
 #define fromstate(L)	(cast(LX *, cast(lu_byte *, (L)) - offsetof(LX, l)))
@@ -394,6 +398,11 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
 
 
 LUA_API void lua_close (lua_State *L) {
+#ifdef BUILD_TCPIP
+  /* Prevent network-stack callbacks from touching the Lua registry while this
+   * state is being destroyed. */
+  elua_net_cleanup();
+#endif
   lua_lock(L);
   L = mainthread(G(L));  /* only the main thread can be closed */
   close_state(L);

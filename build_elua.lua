@@ -188,8 +188,9 @@ if not bdata then
   print( utils.col_red( "[CONFIG] Error compiling board description file: " .. err ) )
   return
 end
-if bdata.ipstack == "picotcp" and comp.board:lower() ~= "sim_picotcp" then
-  print( utils.col_red( "[CONFIG] PicoTCP-NG is currently supported only by board=sim_picotcp; Bonfire and other profiles are unsupported." ) )
+if bdata.ipstack == "picotcp" and comp.board:lower() ~= "sim_picotcp" and
+   comp.board:lower() ~= "sim_picotcp_loopback" then
+  print( utils.col_red( "[CONFIG] PicoTCP-NG is currently supported only by sim_picotcp simulator profiles; Bonfire and other profiles are unsupported." ) )
   os.exit( 1 )
 end
 -- Check if the file has changed. If not, do not rewrite it. This keeps the compilation time sane.
@@ -414,6 +415,8 @@ if comp.lua_version == 'lua55' then addm( 'ELUA_LUA55' ) end
 if bdata.ipstack=="uip" then 
   uip_files = " " .. utils.prepend_path( "uip_arp.c uip.c uiplib.c dhcpc.c psock.c resolv.c uip-neighbor.c", "src/uip" )
 elseif bdata.ipstack=="picotcp" then
+  comp.picotcp_loopback = bdata.picotcp.loopback
+  comp.picotcp_log = bdata.picotcp.log
   dofile('config/picotcp.lua')  
 end
 addi{ { 'inc', 'inc/newlib',  'inc/remotefs', 'src/platform', lua_source_dir, 'src/lua' }, { module_source_dir, 'src/modules', 'src/platform/' .. platform, 'src/platform/' .. platform .. '/cpus' }, "src/uip", "src/fatfs", "inc/niffs" }
