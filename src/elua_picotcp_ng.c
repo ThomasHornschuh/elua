@@ -157,8 +157,12 @@ static void deinit_stack(void)
 
 static int parse_ipv4(const char *text, struct pico_ip4 *address)
 {
-  return text && *text &&
-         pico_string_to_ipv4(text, &address->addr) >= 0;
+  uint32_t parsed;
+
+  if( !text || !*text || pico_string_to_ipv4(text, &parsed) < 0 )
+    return 0;
+  address->addr = parsed;
+  return 1;
 }
 
 static struct pico_ip4 configured_ipv4(uint8_t a, uint8_t b,

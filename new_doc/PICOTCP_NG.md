@@ -37,6 +37,20 @@ profiles. The Bonfire Arty PicoTCP configuration and all other PicoTCP targets
 fail early with an unsupported-profile diagnostic; the legacy Bonfire adapter
 is not silently compiled against the new API. The profiles use static IPv4 and
 do not enable DHCP, DNS, mDNS, TFTP, or IPv6.
+
+The pinned third-party build has a simulator-local diagnostic policy in
+`config/picotcp.lua`. It suppresses only known warnings from the unmodified
+upstream source (allocator argument ordering, disabled-module unused code, and
+upstream alignment/qualification casts); it does not change eLua compiler
+flags or any non-simulator target. eLua fixes its own diagnostics in source.
+Verify this boundary with:
+
+```sh
+bash tests/check_picotcp_sim_warnings.sh
+```
+
+The check rebuilds only generated build directories, rejects compiler
+`warning:` diagnostics, and verifies that `picotcp/` has no tracked changes.
 Synchronous `net.lookup` accepts numeric IPv4 addresses only; asynchronous DNS
 lookup is unsupported and `net.nameserver` returns `-1`. `net.recv` supports a
 byte count, not line mode. `net.debug` has no logging backend and specifying a
