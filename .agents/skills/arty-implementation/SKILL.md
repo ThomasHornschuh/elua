@@ -26,9 +26,15 @@ machine-local `bonfire_arty_work` profile, not a generic Arty setup.
 - Never claim hardware validation from a successful build, ping, or TFTP
   upload. Require serial evidence of an eLua boot and of the feature's stated
   success condition.
-- Keep implementation and test changes narrow. If the task is ambiguous or a
-  test would require unsafe hardware action, explain the blocker and ask before
-  proceeding.
+- Keep implementation and test changes narrow. General Lua/runtime features
+  apply to every applicable Lua 5.5 target unless the work item explicitly
+  limits their scope; do not add a board-specific conditional merely to avoid
+  testing another target. If the task is ambiguous or a test would require
+  unsafe hardware action, explain the blocker and ask before proceeding.
+- Put ad-hoc host-side Python, Lua, shell, serial-capture, and transfer helpers
+  only in `.agent-tmp/<feature>-XXXXXX/`, which is ignored by Git. Remove that
+  directory after the helper has been used. Never leave such fragments in the
+  repository root.
 
 ## 1. Establish the work item
 
@@ -67,11 +73,13 @@ The input is either a direct feature/bug description or a GitHub issue.
   `config/modules.lua`, `src/modules/auxmods.h`, the board's
   `modules.generic` selection, and (where appropriate) Lua 5.5 registration
   in sync. A successful C compile does not prove `require` works.
-- Preserve Lua 5.1 compatibility for shared code. For Lua/module changes,
-  build `board=sim` with both `lua_version=lua51` and `lua_version=lua55`; run
-  `bash tests/run_lua55_sim_tests.sh` for the Lua-5.5 change and add a focused
-  smoke test under `tests/lua55/` when behavior is Lua-visible. The simulator
-  is a compatibility gate, never a substitute for Arty peripheral testing.
+- Preserve Lua 5.1 compatibility for shared code. For a general Lua/runtime or
+  module change, use `./build_elua_sim.sh lua51` and
+  `./build_elua_sim.sh lua55`, run `bash tests/run_lua55_sim_tests.sh`, and add
+  a focused smoke test under `tests/lua55/` when behavior is Lua-visible. The
+  simulator is the normal compatibility gate for general features; do not
+  switch to or load another hardware target unless its acceptance criteria
+  require it. It is never a substitute for Arty peripheral testing.
 - The board requires RV32IM with `-march=rv32im_zicsr_zifencei -mabi=ilp32`.
   The local toolchain is `/home/thomas/opt/riscv-gnu-toolchain/bin` with prefix
   `riscv64-unknown-elf` (no trailing hyphen). `libc=auto` chooses Picolibc only
@@ -90,7 +98,10 @@ The input is either a direct feature/bug description or a GitHub issue.
    required by the work item. Inspect the diff for accidental generated files.
 2. Run focused host tests and builds that fit the change. For shared Lua/module
    work, at minimum run the two simulator builds and the Lua-5.5 runner noted
-   above. Use isolated build directories; do not delete existing ones.
+   above. Use `build_elua_sim.sh` so each runtime keeps its isolated build
+   directory; do not delete existing ones. A general feature passing those
+   checks needs an Arty load only when the work item's acceptance criteria are
+   Arty-specific or hardware-observable.
 3. Treat warnings as evidence to investigate, not as harmless. Capture command
    output and failures. Do not proceed to a hardware claim if required host
    verification fails, unless the user explicitly asks for diagnostic hardware

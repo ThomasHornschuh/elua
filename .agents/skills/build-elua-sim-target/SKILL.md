@@ -24,6 +24,10 @@ interpreter is Lua 5.1; it is not the firmware Lua version.
 - If a required command is missing, report the missing prerequisites and exact
   proposed installation commands, then stop and ask for approval. Do not start
   a partial build.
+- Put ad-hoc host-side Python, Lua, shell, serial-capture, and test-transfer
+  helpers only in `.agent-tmp/<feature>-XXXXXX/`, which is ignored by Git.
+  Remove that directory after use; never leave helper fragments in the
+  repository root.
 - If `origin` is ahead, report the commits and ask whether to fast-forward
   pull them. Do not build until the user either approves the pull or explicitly
   asks to build the current local revision.
@@ -87,13 +91,17 @@ requirements may have changed.
 
 ## 3. Build
 
-Unless the user supplies different build/output directories, use an isolated
-Lua 5.5 build directory and run from the repository root:
+Unless the user supplies different build/output directories, use the
+repository-root canonical simulator script:
 
 ```sh
-lua5.1 build_elua.lua board=sim lua_version=lua55 \
-  build_mode=build_dir_linearized build_dir=.build-sim-lua55
+./build_elua_sim.sh lua55
 ```
+
+It uses `.build-sim-lua55`. For a Lua-5.1 compatibility build, use
+`./build_elua_sim.sh lua51`; it uses `.build-sim-lua51` and disables Lua-5.1
+LTR mode because the native POSIX simulator enables pipes. Set `BUILD_DIR` only
+when an explicitly separate isolated directory is needed.
 
 Capture combined stdout/stderr in a temporary log while still streaming it to
 the user. Do not hide compiler diagnostics. A successful builder exit alone is

@@ -12,17 +12,27 @@ user to accept it or request rework before starting another issue.
 
 ## 1. Discover and present open issues
 
-1. Confirm repository context and GitHub access:
+1. Confirm repository context, the `origin` repository, and GitHub access.
+   Issues must be read only from the repository configured as the Git `origin`
+   remote; never use `upstream`, the branch tracking repository, or the GitHub
+   CLI default repository.
    ```sh
    git status --short --branch
    git remote -v
+   origin_url="$(git remote get-url origin)"
+   origin_repo="$(gh repo view "$origin_url" --json nameWithOwner --jq .nameWithOwner)"
+   printf 'Origin repository: %s\n' "$origin_repo"
    gh auth status
    ```
-2. Fetch open issues with enough information for a selection:
+   If `origin` is absent or cannot be resolved to a GitHub repository, stop and
+   ask the user; do not fall back to another remote.
+2. Fetch open issues from `origin` with enough information for a selection:
    ```sh
-   gh issue list --state open --limit 100 \
+   gh issue list --repo "$origin_repo" --state open --limit 100 \
      --json number,title,labels,assignees,url,body
    ```
+   Verify that each returned issue URL belongs to `$origin_repo`. Do not present
+   or implement issues from any other repository.
 3. Read every candidate issue body before presenting it. Exclude pull requests
    and identify duplicates, blockers, and already-satisfied issues.
 4. Present a concise numbered selection in the Pi conversation. For each
