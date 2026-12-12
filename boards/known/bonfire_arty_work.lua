@@ -18,6 +18,9 @@ return {
     mmcfs = { spi = 0, codepage = 850,
               use_utf8_api = false, tiny = false, use_locking = true,
               files = 32, lfn_length = 255 },
+    romfs = true,
+    editor = true,
+    xmodem = true
   },
   config = {
     vtmr = { num = 4, freq = 50 },
