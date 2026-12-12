@@ -121,6 +121,13 @@ local toolchain_list =
   }
 }
 
+function get_picolibc_specs( compiler )
+  local specs = utils.exec_capture( compiler .. " -print-file-name=picolibc.specs" )
+  if specs ~= "picolibc.specs" and utils.is_file( specs ) then
+    return specs
+  end
+end
+
 local riscv_prefix=riscv_get_prefix()
 
 if riscv_prefix then

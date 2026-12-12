@@ -110,5 +110,15 @@ const LUA_REG_TYPE riscv_map[] =
 
 LUALIB_API int luaopen_riscv(lua_State *L)
 {
-  LREGISTER(L,"riscv",riscv_map);
+#if defined(ELUA_LUA55)
+  /* linit.c has already created bonfire.riscv as the stack top. */
+  MOD_REG_NUMBER( L, "misa", CSR_MISA );
+  MOD_REG_NUMBER( L, "mimpid", CSR_MIMPID );
+  MOD_REG_NUMBER( L, "mstatus", CSR_MSTATUS );
+  MOD_REG_NUMBER( L, "mie", CSR_MIE );
+  MOD_REG_NUMBER( L, "mip", CSR_MIP );
+  return 0;
+#else
+  LREGISTER( L, "riscv", riscv_map );
+#endif
 }

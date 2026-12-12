@@ -15,8 +15,9 @@ eLua board or module has been validated with Lua 5.5.
   runtimes.  There is intentionally no `modules55/` tree.
 * The Linux `sim` target is the primary regression target and has a curated
   Lua 5.5 test selection, including an interactive FAT SD-card image.
-* `riscv32_spike` and the minimal Bonfire Arty profile are configured for the
-  Picolibc-equipped RISC-V toolchain.  The Spike build has been exercised;
+* The no-network Bonfire Arty profiles select Newlib or Picolibc through
+  `libc=auto|newlib|picolibc` after their RISC-V compiler is known. Spike keeps
+  its existing Picolibc configuration. The Spike build has been exercised;
   the Arty profile has been compile-checked but not hardware-tested.
 
 ## Non-negotiable design decisions
@@ -89,8 +90,9 @@ for the `pd` example and the required porting checklist.
 | `src/modules/` | Shared eLua C modules.  Whether a module is visible at runtime still depends on board configuration. |
 | `boards/known/sim.lua` | Primary host regression configuration. |
 | `boards/known/bonfire_arty_minimal.lua` | Minimal, no-network Bonfire Arty Lua 5.5-oriented profile. |
+| `boards/known/bonfire_arty_work.lua` | No-network Bonfire Arty work profile with the `sim` Lua/eLua module set plus UART. |
 | `src/platform/riscv32spike/conf.lua` | Spike/Picolibc RISC-V compiler and linker settings. |
-| `src/platform/bonfire/conf.lua` | Bonfire build settings, including the Picolibc minimal-profile path. |
+| `src/platform/bonfire/conf.lua` | Bonfire build settings, including no-network Arty C-library paths. |
 | `tests/run_lua55_sim_tests.sh` | Isolated automated simulator regression runner. |
 | `tests/create_lua55_sd_image.sh` | Reproducibly creates the interactive Lua 5.5 FAT test image. |
 
@@ -143,7 +145,7 @@ See [the simulator README](README.md) for everyday use and
 
 ### RISC-V Spike
 
-`riscv32_spike` is the software RISC-V target using the proxy kernel.  Its
+`riscv32_spike` is the software RISC-V target using the proxy kernel. Its
 Lua 5.5 build uses the cross compiler's Picolibc specs and defines
 `ELUA_SHELL_EOF_CTRL_D`, so Ctrl-D is used instead of the historical Ctrl-Z
 Lua exit sequence.
@@ -174,14 +176,48 @@ Lite driver.  This profile has been compiler/linker checked but still needs a
 real-board smoke test for console, SD/FatFS, timers, UART, and the GDB stub.
 
 The profile also carries modern RISC-V fixes required by current GCC:
-`rv32im_zicsr_zifencei`, the current CSR naming in startup code, and an eLua
-linker configuration suitable for Picolibc rather than `libgloss`.
+`rv32im_zicsr_zifencei`, the current CSR naming in startup code, and eLua
+startup/linker configuration for both supported C libraries.
+
+### Bonfire Arty work profile
+
+`bonfire_arty_work` is the no-network Lua 5.5 hardware-work profile. It keeps
+the minimal profile's serial console, MMC/SD FatFS, timers, terminal, and GDB
+stub configuration, and additionally selects `cpu` and Lua interrupt support.
+Its generic modules are `pd`, all standard Lua libraries, `term`, `elua`,
+`tmr`, `cpu`, and `uart`; its Bonfire platform modules are `riscv` and
+`gdbserver`. It does not select `net`, PicoTCP-NG, DHCP, DNS, or TFTP.
+
+Build it with the normal RISC-V C-library selection:
+
+```sh
+lua5.1 build_elua.lua board=bonfire_arty_work lua_version=lua55 libc=auto \
+  build_mode=build_dir_linearized build_dir=.build-bonfire-arty-work
+```
+
+Convert the resulting ELF to a raw binary with the selected cross `objcopy -O
+binary` before sending it to the Bonfire boot monitor through TFTP. For a
+RAM-and-run load, use the monitor filename `!10000`; this is a raw binary at
+hexadecimal address `0x10000`, not an ELF and not a flash boot-header image.
+
+The Lua 5.5 module registration and simulator timer/CPU smoke tests establish
+only shared-runtime compatibility. A real Arty still needs manual validation:
+confirm the serial prompt after the TFTP load; check that `require("cpu")`,
+`require("tmr")`, and `require("uart")` return tables; inspect
+`cpu.INT_TMR_MATCH`, `tmr.SYS_TIMER`, and `tmr.set_match_int`; then run a
+bounded timer-match handler test using `cpu.set_int_handler`, `cpu.sei`, and
+`tmr.set_match_int`. Record the serial result and avoid raw-memory writes with
+`cpu.w8`, `cpu.w16`, or `cpu.w32` during this check. No hardware peripheral is
+claimed validated until these checks have been run on an Arty.
 
 ## Picolibc policy
 
-The current RISC-V board configurations select Picolibc unconditionally.
-Newlib/Picolibc requirements, prefix discovery, and the pending automatic
-selection design are documented in [RISC-V toolchains](RISCV_TOOLCHAINS.md).
+The no-network Arty profiles (`bonfire_arty_minimal` and
+`bonfire_arty_work`) select Newlib or Picolibc with
+`libc=auto|newlib|picolibc`. `auto` probes the selected compiler for an
+existing `picolibc.specs`; details and prefix discovery are documented in
+[RISC-V toolchains](RISCV_TOOLCHAINS.md). Other RISC-V profiles keep their
+existing library configuration for now.
 
 The RISC-V Picolibc builds must rely on the selected cross GCC's normal
 installation discovery:

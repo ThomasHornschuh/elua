@@ -28,20 +28,14 @@ because its target triplet is RISC-V.
 
 ## Target requirements
 
-`bonfire_arty_minimal` requires a compiler capable of:
+`bonfire_arty_minimal` and `bonfire_arty_work` require a compiler capable of:
 
 ```text
 -march=rv32im_zicsr_zifencei -mabi=ilp32
 ```
 
-The current board configuration in `src/platform/bonfire/conf.lua` always
-selects Picolibc for this board.  It adds `ELUA_PICOLIBC` and
-`-specs=picolibc.specs`.  Consequently, the current branch builds this board
-only with a Picolibc-equipped toolchain.  A Newlib toolchain can generate the
-machine code, but the current configuration does not yet select its linker and
-C-library path.
-
-`riscv32_spike` currently also selects Picolibc unconditionally.
+`riscv32_spike` currently uses its established Picolibc configuration and is
+not controlled by the selection described below.
 
 ## Prefix discovery
 
@@ -80,31 +74,41 @@ For the last command, a usable Picolibc installation returns an existing path.
 If it prints the literal `picolibc.specs`, that specs file is not installed for
 this compiler.
 
-## Required build-system improvement
+## C-library selection
 
-The intended behaviour is to support both toolchain variants without editing
-`conf.lua` or adding absolute library paths.  The build system should gain a
-C-library selection such as:
+The no-network Bonfire Arty profiles (`bonfire_arty_minimal` and
+`bonfire_arty_work`) accept an independent build option:
 
 ```text
 libc=auto | newlib | picolibc
 ```
 
-`auto` should be the default and should probe the selected `comp.CC` using
-`$CC -print-file-name=picolibc.specs`:
+`auto` is the default. After eLua has selected the cross compiler, it runs:
 
-- If the result names an existing file, choose Picolibc and add
-  `ELUA_PICOLIBC` plus `-specs=picolibc.specs`.
-- Otherwise choose Newlib and retain eLua's startup/syscall setup and normal
-  `-lc -lgcc -lm` linkage, without the Picolibc macro or specs flag.
-- `libc=newlib` and `libc=picolibc` must override auto-detection.  The latter
-  must fail early with a useful error if the selected compiler lacks
-  `picolibc.specs`.
+```sh
+$CC -print-file-name=picolibc.specs
+```
 
-The probe must use the compiler selected for the current board, not the host
-GCC, and must not assume a particular Debian package layout or hard-code a
-sysroot path.
+If the result names an existing file, `auto` selects Picolibc; otherwise it
+selects Newlib. GCC returning the unchanged literal `picolibc.specs` means
+that Picolibc is unavailable. `libc=newlib` and `libc=picolibc` override
+selection. A forced Picolibc build fails before compilation when the selected
+compiler does not provide usable specs.
 
-Until this is implemented, use a Picolibc-capable compiler for
-`bonfire_arty_minimal` and `riscv32_spike`.  Newlib support is a documented
-pending task, not a supported build path.
+Picolibc builds add `ELUA_PICOLIBC` and `-specs=picolibc.specs`; Newlib builds
+do not. Both use eLua's platform startup and syscall stubs and normal
+`-lc -lgcc -lm` linkage. The probe always uses the selected cross compiler,
+never host GCC, and no absolute sysroot or archive path is stored in the
+repository. Explicit `libc` selection is currently rejected for other boards.
+
+For example, the local Newlib toolchain can build either no-network Arty
+profile:
+
+```sh
+lua5.1 build_elua.lua board=bonfire_arty_work libc=newlib \
+  lua_version=lua55 build_mode=build_dir_linearized \
+  build_dir=.build-bonfire-arty-work-newlib
+```
+
+To require Picolibc, use `libc=picolibc` with a compiler whose
+`-print-file-name=picolibc.specs` output exists.

@@ -20,7 +20,7 @@ if comp.cpu:lower()=="bonfire_arty_10" then
   -- The SPI core is needed for MMC/SD.  The Ethernet Lite driver is only
   -- needed when the board configuration selects an IP stack.
   specific_files = specific_files .. " xil_spi.c"
-  if board ~= "bonfire_arty_minimal" then
+  if board ~= "bonfire_arty_minimal" and board ~= "bonfire_arty_work" then
     specific_files = specific_files .. " xil_etherlite.c"
   end
 elseif comp.cpu:lower()=="bonfire_basic_soc_10" then
@@ -47,24 +47,17 @@ addaf{ '-march=rv32im_zicsr_zifencei' ,'-mabi=ilp32' }
 addcf{ '-march=rv32im_zicsr_zifencei' ,'-mabi=ilp32', '-DRISCV32' }
 addcf{ '-ffunction-sections', '-fdata-sections', '-fno-strict-aliasing', '-Wall'}
 addlf{ '-march=rv32im_zicsr_zifencei' ,'-mabi=ilp32' }
-addlf{ '-nostartfiles', board == "bonfire_arty_minimal" and '-nodefaultlibs' or '-nostdlib',
+-- eLua provides the start-up and syscall stubs for both C libraries.  Newlib
+-- keeps the established fully explicit link; Picolibc's specs select its own
+-- include and library paths without a distribution-specific sysroot.
+addlf{ '-nostartfiles', comp.libc == 'picolibc' and '-nodefaultlibs' or '-nostdlib',
        '-T', ldscript, '-Wl,--gc-sections', '-Wl,--allow-multiple-definition' }
-if board == "bonfire_arty_minimal" then
-  -- The toolchain's Picolibc specs file supplies headers and libraries; no
-  -- distribution-specific sysroot or archive path belongs in eLua.
-  addlib{ 'c', 'gcc', 'm' }
-else
-  addlib{ 'c','gcc','m' }
-end
+addlib{ 'c', 'gcc', 'm' }
 
-if board == "bonfire_arty_minimal" then
-  -- eLua supplies its own start-up and syscall stubs.
+if comp.libc == 'picolibc' then
   addcf{ '-DELUA_PICOLIBC', '-specs=picolibc.specs' }
   addlf{ '-specs=picolibc.specs', '-Wl,-u,stdin,-u,stdout,-u,stderr' }
-end
-
--- Keep the normal optimized build, but use a non-LTO link for Picolibc.
-if board == "bonfire_arty_minimal" then
+  -- Keep the normal optimized build, but use a non-LTO link for Picolibc.
   delcf{ '-flto' }
 end
 

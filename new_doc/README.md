@@ -117,7 +117,11 @@ For the Lua 5.5 architecture, target status, Picolibc policy, deliberate
 compatibility boundaries, and follow-up-agent handover, see
 [Lua 5.5 port status](LUA55_PORT_STATUS.md).  For RISC-V Newlib versus
 Picolibc toolchain requirements and the planned automatic selection, see
-[RISC-V toolchains](RISCV_TOOLCHAINS.md).
+[RISC-V toolchains](RISCV_TOOLCHAINS.md). The machine-specific serial, TFTP,
+and reset workflow for the locally connected Bonfire Arty is recorded in
+[Bonfire Arty hardware workflow](BONFIRE_ARTY_HARDWARE.md). Use its canonical
+`build_reset_load_bonfire_arty_work.sh` script for normal local hardware
+build-and-test iterations.
 
 The upstream Lua source includes its comprehensive `src/lua55/testes/` suite.
 Many of its tests intentionally require a Unix/DOS filesystem, locale data,

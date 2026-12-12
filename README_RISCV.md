@@ -21,7 +21,7 @@ More information how to build eLua can be found here here: http://www.eluaprojec
 The build system is not using make, it uses Lua. So Lua must be installed on the system, but it works only with Lua5.1 ! 
 
 #### Other dependencies:
-Of course you need a RISC-V toolchain installed and in your path. Because I aim for RV32IM only, I have build the RISC-V toolchain with the options --with-arch=rv32i and --with-abi=ilp32. This leads to gcc binaries prefixed with "riscv-unknown-elf32*". If your toolchain is named differently you can adapt the build_data-lua file in the eLua root directory, I think the file is mainly self-explanatory.
+Of course you need a RISC-V toolchain installed and in your path. eLua supports the usual `riscv64-unknown-elf-*`, `riscv32-unknown-elf-*`, or a prefix supplied through `TARGET_PREFIX` (without a trailing hyphen). A 64-bit-named compiler is suitable when it provides the required RV32IM/ILP32 multilib. `bonfire_arty_minimal` chooses its C library with `libc=auto|newlib|picolibc`; `auto` probes the selected compiler for `picolibc.specs` and otherwise selects Newlib. See `new_doc/RISCV_TOOLCHAINS.md` for the required toolchain checks and examples.
 
 
 #### Running the RISCV_32_spike Image

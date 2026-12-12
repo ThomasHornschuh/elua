@@ -23,7 +23,7 @@
 #if defined(ELUA_LUA55)
 #include "platform_conf.h"
 
-static int luaopen_dummy (lua_State *L) {
+int luaopen_dummy (lua_State *L) {
   (void)L;
   return 0;
 }
@@ -34,17 +34,22 @@ static int luaopen_dummy (lua_State *L) {
 typedef struct {
   const char *name;
   const luaL_Reg *functions;
+  lua_CFunction initialize;
 } elua_platform_module;
 
 #undef _ROM
 #define _ROM( name, openf, table ) extern const luaL_Reg table[];
 PLATFORM_MODULES_LIBS_ROM
 
+#undef _ROM
+#define _ROM( name, openf, table ) int openf (lua_State *L);
+PLATFORM_MODULES_LIBS_ROM
+
 static const elua_platform_module platform_modules[] = {
 #undef _ROM
-#define _ROM( name, openf, table ) { name, table },
+#define _ROM( name, openf, table ) { name, table, openf },
   PLATFORM_MODULES_LIBS_ROM
-  {NULL, NULL}
+  {NULL, NULL, NULL}
 };
 
 LUALIB_API int luaopen_platform (lua_State *L) {
@@ -54,6 +59,8 @@ LUALIB_API int luaopen_platform (lua_State *L) {
   for (module = platform_modules; module->name != NULL; module++) {
     lua_createtable(L, 0, 0);
     luaL_setfuncs(L, module->functions, 0);
+    /* Module initializers add non-function values to this child table. */
+    module->initialize(L);
     lua_setfield(L, -2, module->name);
   }
   return 1;

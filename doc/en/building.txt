@@ -30,6 +30,7 @@ $ lua build_elua.lua
   [board=<boardname>]
   [target=lua | lualong | lualonglong]
   [allocator=newlib | multiple | simple]
+  [libc=auto | newlib | picolibc]
   [toolchain=<toolchain name>]
   [optram=true | false]
   [boot=standard | luarpc]
@@ -59,6 +60,8 @@ Your build target is specified by *board*. The other options are as follows:
   which is a newer version of dlmalloc that can handle multiple memory spaces, and a very simple memory allocator (simple) that is slow and doesn't handle fragmentation very well, but it 
   requires very few resources (Flash/RAM). You should use the 'multiple' allocator only if you need to support multiple memory spaces (for example boards that have external RAM). You should 
   use 'simple' only on very resource-constrained systems.
+
+* **libc=auto | newlib | picolibc**: select the C library for `bonfire_arty_minimal`. `auto` (the default) probes the selected cross compiler for an existing `picolibc.specs` file and selects Picolibc only when it is available; otherwise it selects Newlib. Explicit Picolibc selection fails before compilation when the selected compiler has no usable specs file. This is independent of `allocator` and `lua_version`; other boards currently reject an explicit `libc` selection.
 
 * **toolchain=<toolchain name>**: this specifies the name of the toolchain used to build the image. See link:toolchains.html#configuration[this link] for details.
 

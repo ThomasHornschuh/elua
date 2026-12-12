@@ -21,6 +21,9 @@ function validate( desc, platform )
   -- Check allocator
   local res, err = validate_one( bd.allocator, 'allocator', { 'newlib', 'multiple', 'simple' } )
   if not res then return nil, err end
+  -- Check C library selection
+  res, err = validate_one( bd.libc, 'libc', { 'auto', 'newlib', 'picolibc' } )
+  if not res then return nil, err end
   -- Check target
   res, err = validate_one( bd.target, 'target', { 'lua', 'lualong', 'lualonglong' } )
   if not res then return nil, err end

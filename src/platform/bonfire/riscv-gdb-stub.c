@@ -102,7 +102,7 @@
 #endif
 
 
-extern void putDebugChar(); /* write a single character      */
+extern void putDebugChar(int c); /* write a single character      */
 extern int getDebugChar();  /* read and return a single char */
 
 extern void exceptionHandler(int exception_number,void *execption_address);

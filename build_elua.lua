@@ -133,6 +133,7 @@ end
 builder:add_option( 'target', 'build "regular" float lua, 32 bit integer-only "lualong" or 64-bit integer only lua "lualonglong"', 'lua', { 'lua', 'lualong', 'lualonglong' } )
 builder:add_option( 'lua_version', 'select Lua runtime included in the firmware image', 'lua51', { 'lua51', 'lua55' } )
 builder:add_option( 'allocator', 'select memory allocator', 'auto', { 'newlib', 'multiple', 'simple', 'auto' } )
+builder:add_option( 'libc', 'select C library for no-network Bonfire Arty profiles (auto probes the selected compiler)', 'auto', { 'auto', 'newlib', 'picolibc' } )
 builder:add_option( 'board', 'selects board for target (cpu will be inferred)', nil, board_list )
 builder:add_option( 'toolchain', 'specifies toolchain to use (auto=search for usable toolchain)', 'auto', { bd.get_all_toolchains(), 'auto' } )
 builder:add_option( 'optram', 'enables Lua Tiny RAM enhancements', true )
@@ -217,7 +218,7 @@ addm( 'ELUA_BOARD_HEADER="\\"board_' .. comp.board:lower() .. '.h\\""' )
 addi( utils.concat_path{ board_base_dir, "headers" } )
 -- Force compilation flags if needed
 if bdata.build then
- utils.foreach( { 'target', 'allocator', 'optram', 'boot', 'romfs', 'cpumode', 'bootloader' }, function( k, v )
+ utils.foreach( { 'target', 'allocator', 'libc', 'optram', 'boot', 'romfs', 'cpumode', 'bootloader' }, function( k, v )
     check_cmdline_vs_conf( v, comp, bdata.build )
  end )
 end
@@ -268,6 +269,22 @@ else
     print "Unable to find an usable toolchain in your path."
     print( sf( "List of accepted toolchains (for %s): %s", comp.cpu, table.concat( usable_chains, "," ) ) )
     os.exit( -1 )
+  end
+end
+
+local libc_supported = comp.board:lower() == 'bonfire_arty_minimal' or
+                       comp.board:lower() == 'bonfire_arty_work'
+if not libc_supported and builder:is_user_option( 'libc' ) then
+  print( utils.col_red( "[CONFIG] The 'libc' option is currently supported only by no-network Bonfire Arty profiles." ) )
+  os.exit( 1 )
+elseif libc_supported then
+  local picolibc_specs = bd.get_picolibc_specs( comp.CC )
+  if comp.libc == 'auto' then
+    comp.libc = picolibc_specs and 'picolibc' or 'newlib'
+  elseif comp.libc == 'picolibc' and not picolibc_specs then
+    print( utils.col_red( "[CONFIG] libc=picolibc requires a selected compiler with an existing picolibc.specs file." ) )
+    print( utils.col_red( "[CONFIG] Checked: " .. comp.CC .. " -print-file-name=picolibc.specs" ) )
+    os.exit( 1 )
   end
 end
 
@@ -334,6 +351,7 @@ dprint( "CPU:            ", comp.cpu )
 dprint( "Board:          ", comp.board )
 dprint( "Platform:       ", platform )
 dprint( "Allocator:      ", comp.allocator )
+if libc_supported then dprint( "C library:      ", comp.libc ) end
 dprint( "Boot Mode:      ", comp.boot )
 dprint( "Target:         ", comp.target  )
 dprint( "Toolchain:      ", comp.toolchain )
@@ -377,7 +395,8 @@ if platform == 'sim' then addm( { "ELUA_SIMULATOR", "ELUA_SIM_" .. cnorm( comp.c
 -- Lua source files and include path.  Exactly one runtime is compiled into a
 -- firmware image.  The host Lua that runs this build script is unrelated.
 exclude_patterns = { "^src/platform", "^src/uip", "^src/serial", "^src/luarpc_desktop_serial.c", "^src/linenoise_posix.c", "^src/lua/", "^src/lua55/", "^src/modules/" }
-local without_network = comp.board == 'bonfire_arty_minimal'
+local without_network = comp.board == 'bonfire_arty_minimal' or
+                        comp.board == 'bonfire_arty_work'
 local source_files = utils.get_files( "src", function( fname )
   fname = fname:gsub( "\\", "/" )
   local include = fname:find( ".*%.c$" )
@@ -389,6 +408,7 @@ local source_files = utils.get_files( "src", function( fname )
     end
     if without_network and ( fname == 'src/picotcp_driver.c' or
                              fname == 'src/elua_picotcp.c' or
+                             fname == 'src/elua_picotcp_ng.c' or
                              fname == 'src/elua_uip.c' ) then
       include = false
     end
