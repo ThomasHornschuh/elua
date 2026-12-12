@@ -14,7 +14,7 @@ TIMEOUT=${TIMEOUT:-60}
 
 if [ ! -x "$ELUA_SIM" ]; then
   echo "Simulator executable not found: $ELUA_SIM" >&2
-  echo "Build it with: lua5.1 build_elua.lua board=sim lua_version=lua55 build_mode=build_dir_linearized build_dir=.build-sim" >&2
+  echo "Build it with: ./build_elua_sim.sh lua55" >&2
   exit 2
 fi
 
@@ -37,6 +37,7 @@ TESTS=(
   elua
   term
   filesystem
+  package_path
   cpu_sim
   os_tmpname
   timers
@@ -50,7 +51,7 @@ for test_name in "${TESTS[@]}"; do
     test_path="/rom/lua55_timers.lua"
   elif [ "$test_name" = "timer_interrupts" ]; then
     test_path="/rom/lua55_timer_interrupts.lua"
-  elif [ "$test_name" = "pd" ] || [ "$test_name" = "elua" ] || [ "$test_name" = "term" ] || [ "$test_name" = "filesystem" ] || [ "$test_name" = "cpu_sim" ] || [ "$test_name" = "os_tmpname" ]; then
+  elif [ "$test_name" = "pd" ] || [ "$test_name" = "elua" ] || [ "$test_name" = "term" ] || [ "$test_name" = "filesystem" ] || [ "$test_name" = "package_path" ] || [ "$test_name" = "cpu_sim" ] || [ "$test_name" = "os_tmpname" ]; then
     test_path="tests/lua55/${test_name}.lua"
   else
     test_path="src/lua55/testes/${test_name}.lua"

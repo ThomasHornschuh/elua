@@ -31,8 +31,7 @@ create the image.
 From the repository root:
 
 ```sh
-lua5.1 build_elua.lua board=sim lua_version=lua55 \
-  build_mode=build_dir_linearized build_dir=.build-sim-lua55
+./build_elua_sim.sh lua55
 ```
 
 This creates `elua_lua_sim.elf`.

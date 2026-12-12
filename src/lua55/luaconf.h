@@ -215,7 +215,17 @@
 */
 
 #define LUA_VDIR	LUA_VERSION_MAJOR "." LUA_VERSION_MINOR
-#if defined(_WIN32)	/* { */
+#if defined(ELUA_LUA55)	/* { */
+/* eLua filesystems provide Lua modules below these mount points. */
+#if !defined(LUA_PATH_DEFAULT)
+#define LUA_PATH_DEFAULT \
+		"/mmc/?.lua;/mmc/?.lc;/wo/?.lua;/wo/?.lc;/rom/?.lua;/rom/?.lc"
+#endif
+#if !defined(LUA_CPATH_DEFAULT)
+#define LUA_CPATH_DEFAULT ""
+#endif
+
+#elif defined(_WIN32)	/* { */
 /*
 ** In Windows, any exclamation mark ('!') in the path is replaced by the
 ** path of the directory of the executable file of the current process.
