@@ -78,12 +78,13 @@ int elua_int_add( elua_int_id inttype, elua_int_resnum resnum )
   if( inttype < ELUA_INT_FIRST_ID || inttype > INT_ELUA_LAST )
     return PLATFORM_ERR;
 
-  // If Lua is not running (no Lua state), or no Lua interrupt handler is set, 
-  // or the interrupt is not enabled, don't do anything
+  // If Lua is not running (no Lua state), or no Lua interrupt handler is set,
+  // don't do anything. A hardware trap clears the RISC-V global interrupt bit
+  // before this function runs, so it cannot be used to reject an event here.
 #if defined( ELUA_LUA55 )
-  if( elua_int_lua_state == NULL || !elua_int_is_enabled( inttype ) || !platform_cpu_get_global_interrupts() )
+  if( elua_int_lua_state == NULL || !elua_int_is_enabled( inttype ) )
 #else
-  if( lua_getstate() == NULL || !elua_int_is_enabled( inttype ) || !platform_cpu_get_global_interrupts() )
+  if( lua_getstate() == NULL || !elua_int_is_enabled( inttype ) )
 #endif
     return PLATFORM_ERR;
 
