@@ -5,9 +5,12 @@
  * remain completely stack agnostic. */
 #if defined(ELUA_PICOTCP_NG) && defined(ELUA_PLATFORM_BONFIRE)
 
+#include "elua_picotcp_device.h"
 #include "platform.h"
 #include "pico_device.h"
 #include "pico_stack.h"
+
+#include <string.h>
 
 #define ELUA_PICOTCP_FRAME_MAX 1524u
 
@@ -107,30 +110,54 @@ static int ethernet_link_state(struct pico_device *device)
   return 1;
 }
 
-struct pico_device *elua_pico_ethernet_create(struct pico_stack *stack,
-                                               const char *name)
+static struct pico_ip4 configured_ipv4(u8 a, u8 b, u8 c, u8 d)
+{
+  struct pico_ip4 address;
+  const u8 octets[4] = { a, b, c, d };
+  memcpy(&address.addr, octets, sizeof(octets));
+  return address;
+}
+
+int elua_pico_ethernet_device_init(struct pico_stack *stack,
+                                   struct pico_device **device,
+                                   struct pico_ip4 *address)
 {
   const u8 *mac;
-  struct pico_device *device = PICO_ZALLOC(sizeof(*device));
-  if( !device )
-    return NULL;
+  struct pico_ip4 netmask;
 
+  *device = NULL;
+  address->addr = 0;
+#if ELUA_PICOTCP_ETHERNET
+  *device = PICO_ZALLOC(sizeof(**device));
+  if( !*device )
+    return -1;
   mac = platform_eth_init();
   if( !mac )
     goto fail;
-  device->send = ethernet_send;
-  device->poll = ethernet_poll;
-  device->link_state = ethernet_link_state;
-  if( pico_device_init(stack, device, name, mac) != 0 )
+  (*device)->send = ethernet_send;
+  (*device)->poll = ethernet_poll;
+  (*device)->link_state = ethernet_link_state;
+  if( pico_device_init(stack, *device, "eth0", mac) != 0 )
     goto fail;
 #ifdef PICOTCP_BUFFERED
   (void)platform_cpu_set_interrupt(INT_ETHERNET_RECV, 0, PLATFORM_CPU_ENABLE);
   previous_rx_handler = elua_int_set_c_handler(INT_ETHERNET_RECV,
                                                 ethernet_rx_interrupt);
 #endif
-  return device;
+  *address = configured_ipv4(ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
+                             ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3);
+  netmask = configured_ipv4(ELUA_CONF_NETMASK0, ELUA_CONF_NETMASK1,
+                            ELUA_CONF_NETMASK2, ELUA_CONF_NETMASK3);
+  /* DHCP replaces this initial link with the leased address on ACK. */
+  if( pico_ipv4_link_add(stack, *device, *address, netmask) == 0 )
+    return 0;
 fail:
-  PICO_FREE(device);
-  return NULL;
+  PICO_FREE(*device);
+  *device = NULL;
+  return -1;
+#else
+  (void)stack;
+  return 0;
+#endif
 }
 #endif

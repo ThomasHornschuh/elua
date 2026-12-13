@@ -25,6 +25,7 @@ return {
       stack = "picotcp",
       buffered = true,
       buffers = 16,
+      ethernet = true,
       loopback = true,
       loopback_ip = "127.0.0.1",
       loopback_netmask = "255.0.0.0",

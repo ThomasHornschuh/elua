@@ -15,8 +15,9 @@
 int elua_pico_loopback_init(struct pico_stack *stack,
                             struct pico_device **device,
                             struct pico_ip4 *address);
-struct pico_device *elua_pico_ethernet_create(struct pico_stack *stack,
-                                               const char *name);
+int elua_pico_ethernet_device_init(struct pico_stack *stack,
+                                   struct pico_device **device,
+                                   struct pico_ip4 *address);
 
 int elua_pico_platform_device_init(struct pico_stack *stack,
                                    struct pico_device **device,

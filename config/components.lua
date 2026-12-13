@@ -64,6 +64,7 @@ local out=''
  end 
 
  out = out ..
+      gen.simple_gen('ELUA_PICOTCP_ETHERNET',data,generated)..
       gen.simple_gen('ELUA_PICOTCP_LOOPBACK',data,generated)..
       gen.simple_gen('ELUA_PICOTCP_LOOPBACK_IP',data,generated)..
       gen.simple_gen('ELUA_PICOTCP_LOOPBACK_NETMASK',data,generated)..
@@ -290,6 +291,7 @@ function init()
       stack=at.choice_attr('ELUA_CONF_IP_STACK',{'uip','picotcp'},'uip'),
       buffered=at.bool_attr('PICOTCP_BUFFERED',false),
       buffers=at.int_attr('PIOCTCP_NUMBUFFERS',4,32,8),
+      ethernet = at.make_optional(at.bool_attr('ELUA_PICOTCP_ETHERNET',false)),
       loopback = at.make_optional(at.bool_attr('ELUA_PICOTCP_LOOPBACK',false)),
       loopback_ip = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_IP')),
       loopback_netmask = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_NETMASK')),

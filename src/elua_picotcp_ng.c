@@ -214,9 +214,15 @@ int elua_pico_init(void)
     return -1;
   }
 
-  if( elua_pico_loopback_init(pico_stack, &loopback_device, &local_address) != 0 ||
-      elua_pico_platform_device_init(pico_stack, &pico_device, &platform_address) != 0 )
+  if( elua_pico_loopback_init(pico_stack, &loopback_device, &local_address) != 0 )
     goto fail;
+#if ELUA_PICOTCP_ETHERNET
+  if( elua_pico_ethernet_device_init(pico_stack, &pico_device, &platform_address) != 0 )
+    goto fail;
+#else
+  if( elua_pico_platform_device_init(pico_stack, &pico_device, &platform_address) != 0 )
+    goto fail;
+#endif
 
   /* A physical interface takes precedence when it is configured.  This keeps
    * net.local_ip() deterministic while retaining a usable loopback fallback. */
@@ -242,7 +248,9 @@ int elua_pico_init(void)
   return 0;
 
 fail:
+#if !ELUA_PICOTCP_ETHERNET
   elua_pico_platform_device_shutdown();
+#endif
   deinit_stack();
   pico_device = NULL;
   loopback_device = NULL;
@@ -256,7 +264,9 @@ void elua_pico_shutdown(void)
    * gone away, so only release the host device here and let process exit
    * reclaim the stack.  A reusable hardware lifecycle needs its own ordered
    * shutdown path. */
+#if !ELUA_PICOTCP_ETHERNET
   elua_pico_platform_device_shutdown();
+#endif
   pico_device = NULL;
 }
 
