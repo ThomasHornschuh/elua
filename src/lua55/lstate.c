@@ -26,6 +26,7 @@
 #include "lstring.h"
 #include "ltable.h"
 #include "ltm.h"
+#include "platform_conf.h"
 
 #ifdef BUILD_TCPIP
 extern void elua_net_cleanup (void);
