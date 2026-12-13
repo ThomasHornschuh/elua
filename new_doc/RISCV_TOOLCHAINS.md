@@ -76,7 +76,7 @@ this compiler.
 
 ## C-library selection
 
-The no-network Bonfire Arty profiles (`bonfire_arty_minimal` and
+The Bonfire Arty profiles (`bonfire_arty_minimal` and
 `bonfire_arty_work`) accept an independent build option:
 
 ```text

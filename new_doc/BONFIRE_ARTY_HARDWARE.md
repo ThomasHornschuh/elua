@@ -1,7 +1,7 @@
 # Local Bonfire Arty hardware workflow
 
 This document records the local development-board connection and recovery
-workflow for the Bonfire Arty used with the no-network eLua profiles. It is
+workflow for the Bonfire Arty work profile. It is
 machine-specific operational documentation, not a portability claim for other
 Arty boards or boot-monitor installations.
 
@@ -28,7 +28,8 @@ Use the repository-root script for the local `bonfire_arty_work` board:
 ./build_reset_load_bonfire_arty_work.sh
 ```
 
-This is the canonical local workflow. It uses the local Bare-Metal toolchain
+This is the canonical local workflow. It builds the selected `bonfire_arty_work`
+PicoTCP-NG loopback profile, then uses the local Bare-Metal toolchain
 rather than the system `riscv64-linux-gnu-*` compiler, incrementally builds the
 current Lua 5.5 target without cleaning, creates the raw binary in the normal
 repository-root output location, resets the FPGA, waits for the boot monitor
@@ -41,7 +42,9 @@ starts the newly built firmware. After it finishes, verify eLua through
 `/dev/ttyUSB1`; a successful TFTP transfer alone does not prove that eLua
 booted.
 
-The `load-elua-bonfire-arty-tftp` skill uses this script for the local work
+The boot monitor's TFTP transfer is separate from eLua's PicoTCP-NG stack;
+a successful upload does not validate eLua networking. The
+`load-elua-bonfire-arty-tftp` skill uses this script for the local work
 profile. Use its generic TFTP procedures only for a different explicitly
 selected board profile or transfer mode.
 

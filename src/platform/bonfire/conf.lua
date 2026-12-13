@@ -17,6 +17,9 @@ if board=="bonfire_papilio_pro" or board=="bonfire_ulx3s" then
 end
 
 if comp.cpu:lower()=="bonfire_arty_10" then
+  if board == "bonfire_arty_work" then
+    specific_files = specific_files .. " picotcp_device.c"
+  end
   -- The SPI core is needed for MMC/SD.  The Ethernet Lite driver is only
   -- needed when the board configuration selects an IP stack.
   specific_files = specific_files .. " xil_spi.c"

@@ -3,11 +3,13 @@
 #ifdef ELUA_PICOTCP_NG
 
 #include "platform.h"
-#include "host.h"
+#include "elua_picotcp_device.h"
 #include "pico_device.h"
 #include "pico_eth.h"
 #include "pico_stack.h"
 
+#if ELUA_PICOTCP_TAP
+#include "host.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/if_tun.h>
@@ -24,6 +26,10 @@
 static int tap_fd = -1;
 static char tap_name[IFNAMSIZ];
 static uint8_t device_mac[6];
+
+int elua_pico_device_send(struct pico_device *dev, void *buf, int len);
+int elua_pico_device_poll(struct pico_device *dev, int loop_score);
+void elua_pico_device_set_destroy(struct pico_device *dev);
 
 const u8 *platform_eth_init(void)
 {
@@ -118,6 +124,86 @@ void platform_eth_close(void)
     tap_fd = -1;
   }
   tap_name[0] = '\0';
+}
+
+static struct pico_ip4 configured_ipv4(uint8_t a, uint8_t b,
+                                       uint8_t c, uint8_t d)
+{
+  struct pico_ip4 address;
+  uint8_t octets[4] = { a, b, c, d };
+
+  memcpy(&address.addr, octets, sizeof(octets));
+  return address;
+}
+
+int elua_pico_platform_device_init(struct pico_stack *stack,
+                                   struct pico_device **device,
+                                   struct pico_ip4 *address)
+{
+  struct pico_ip4 netmask = configured_ipv4(ELUA_CONF_NETMASK0,
+                                             ELUA_CONF_NETMASK1,
+                                             ELUA_CONF_NETMASK2,
+                                             ELUA_CONF_NETMASK3);
+  struct pico_ip4 gateway = configured_ipv4(ELUA_CONF_DEFGW0,
+                                             ELUA_CONF_DEFGW1,
+                                             ELUA_CONF_DEFGW2,
+                                             ELUA_CONF_DEFGW3);
+  struct pico_ipv4_link *link;
+  const uint8_t *mac;
+
+  *address = configured_ipv4(ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
+                             ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3);
+  if( !pico_ipv4_is_unicast(address->addr) ||
+      !pico_ipv4_valid_netmask(netmask.addr) ||
+      (gateway.addr && !pico_ipv4_is_unicast(gateway.addr)) )
+  {
+    fprintf(stderr, "PicoTCP-NG: board-configured TAP IPv4 settings are invalid\n");
+    return -1;
+  }
+  mac = platform_eth_init();
+  if( !mac )
+    return -1;
+  *device = PICO_ZALLOC(sizeof(**device));
+  if( !*device )
+  {
+    fprintf(stderr, "PicoTCP-NG: unable to allocate TAP device state\n");
+    platform_eth_close();
+    return -1;
+  }
+  (*device)->send = elua_pico_device_send;
+  (*device)->poll = elua_pico_device_poll;
+  elua_pico_device_set_destroy(*device);
+  if( pico_device_init(stack, *device, ELUA_PICOTCP_TAP_NAME, mac) != 0 ||
+      pico_ipv4_link_add(stack, *device, *address, netmask) != 0 )
+  {
+    fprintf(stderr, "PicoTCP-NG: unable to initialize TAP device '%s'\n",
+            ELUA_PICOTCP_TAP_NAME);
+    platform_eth_close();
+    PICO_FREE(*device);
+    *device = NULL;
+    return -1;
+  }
+  link = pico_ipv4_link_by_dev(stack, *device);
+  if( !link ||
+      (gateway.addr && pico_ipv4_route_add(stack, (struct pico_ip4){ 0 },
+                                           (struct pico_ip4){ 0 }, gateway,
+                                           1, link) != 0) )
+  {
+    fprintf(stderr, "PicoTCP-NG: unable to configure TAP route\n");
+    return -1;
+  }
+#if ELUA_PICOTCP_LOG
+  printf("PicoTCP-NG: TAP %s %u.%u.%u.%u/%u.%u.%u.%u ready\n",
+         ELUA_PICOTCP_TAP_NAME, ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
+         ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3, ELUA_CONF_NETMASK0,
+         ELUA_CONF_NETMASK1, ELUA_CONF_NETMASK2, ELUA_CONF_NETMASK3);
+#endif
+  return 0;
+}
+
+void elua_pico_platform_device_shutdown(void)
+{
+  platform_eth_close();
 }
 
 static int send_frame(const void *src, size_t size)
@@ -225,4 +311,21 @@ void elua_pico_device_set_destroy(struct pico_device *dev)
   dev->destroy = tap_destroy;
 }
 
-#endif
+#else
+
+int elua_pico_platform_device_init(struct pico_stack *stack,
+                                   struct pico_device **device,
+                                   struct pico_ip4 *address)
+{
+  (void)stack;
+  *device = NULL;
+  address->addr = 0;
+  return 0;
+}
+
+void elua_pico_platform_device_shutdown(void)
+{
+}
+
+#endif /* ELUA_PICOTCP_TAP */
+#endif /* ELUA_PICOTCP_NG */

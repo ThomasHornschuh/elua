@@ -1,7 +1,7 @@
 -- Lua 5.5 work configuration for the Bonfire Arty board.
 --
--- This deliberately excludes TCP/IP/PicoTCP and the Lua net module while
--- retaining the serial console, timer and UART APIs, plus FATFS on MMC/SD.
+-- This profile is the Bonfire Arty PicoTCP-NG development profile.  It starts
+-- with the internal loopback device; EtherLite transport is added separately.
 
 return {
   cpu = 'BONFIRE_ARTY_10',
@@ -20,7 +20,23 @@ return {
               files = 32, lfn_length = 255 },
     romfs = true,
     editor = true,
-    xmodem = true
+    xmodem = true,
+    tcpip = {
+      stack = "picotcp",
+      loopback = true,
+      loopback_ip = "127.0.0.1",
+      loopback_netmask = "255.0.0.0",
+      -- TAP is a simulator-only device and is never selected for Bonfire.
+      tap = false,
+      log = true,
+      -- These physical-interface values are reserved for the EtherLite
+      -- follow-up; loopback does not use them.
+      ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0"
+    },
+    -- Enable the corresponding PicoTCP-NG library modules.  DHCP/DNS runtime
+    -- configuration requires the EtherLite adapter and is not started yet.
+    dhcp = true,
+    dns = true
   },
   config = {
     vtmr = { num = 4, freq = 50 },
@@ -32,7 +48,7 @@ return {
   },
   modules = {
     -- Match sim's Lua/eLua modules and retain the Arty serial API.
-    generic = { 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart' },
+    generic = { 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart', 'net' },
     platform = { 'riscv', 'gdbserver' }
   },
   macros = {

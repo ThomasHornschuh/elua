@@ -189,11 +189,6 @@ if not bdata then
   print( utils.col_red( "[CONFIG] Error compiling board description file: " .. err ) )
   return
 end
-if bdata.ipstack == "picotcp" and comp.board:lower() ~= "sim_picotcp" and
-   comp.board:lower() ~= "sim_picotcp_loopback" then
-  print( utils.col_red( "[CONFIG] PicoTCP-NG is currently supported only by sim_picotcp simulator profiles; Bonfire and other profiles are unsupported." ) )
-  os.exit( 1 )
-end
 -- Check if the file has changed. If not, do not rewrite it. This keeps the compilation time sane.
 local bhname = utils.concat_path( { board_base_dir, "headers", "board_" .. comp.board:lower() .. ".h" } )
 if builder:get_option( "skip_conf" ) then
@@ -275,7 +270,7 @@ end
 local libc_supported = comp.board:lower() == 'bonfire_arty_minimal' or
                        comp.board:lower() == 'bonfire_arty_work'
 if not libc_supported and builder:is_user_option( 'libc' ) then
-  print( utils.col_red( "[CONFIG] The 'libc' option is currently supported only by no-network Bonfire Arty profiles." ) )
+  print( utils.col_red( "[CONFIG] The 'libc' option is currently supported only by Bonfire Arty profiles." ) )
   os.exit( 1 )
 elseif libc_supported then
   local picolibc_specs = bd.get_picolibc_specs( comp.CC )
@@ -395,20 +390,13 @@ if platform == 'sim' then addm( { "ELUA_SIMULATOR", "ELUA_SIM_" .. cnorm( comp.c
 -- Lua source files and include path.  Exactly one runtime is compiled into a
 -- firmware image.  The host Lua that runs this build script is unrelated.
 exclude_patterns = { "^src/platform", "^src/uip", "^src/serial", "^src/luarpc_desktop_serial.c", "^src/linenoise_posix.c", "^src/lua/", "^src/lua55/", "^src/modules/" }
-local without_network = comp.board == 'bonfire_arty_minimal' or
-                        comp.board == 'bonfire_arty_work'
+local without_network = comp.board == 'bonfire_arty_minimal'
 local source_files = utils.get_files( "src", function( fname )
   fname = fname:gsub( "\\", "/" )
   local include = fname:find( ".*%.c$" )
   if include then
     utils.foreach( exclude_patterns, function( k, v ) if fname:match( v ) then include = false end end )
-    if bdata.ipstack == "picotcp" and
-       ( fname == 'src/picotcp_driver.c' or fname == 'src/elua_picotcp.c' ) then
-      include = false
-    end
-    if without_network and ( fname == 'src/picotcp_driver.c' or
-                             fname == 'src/elua_picotcp.c' or
-                             fname == 'src/elua_picotcp_ng.c' or
+    if without_network and ( fname == 'src/elua_picotcp_ng.c' or
                              fname == 'src/elua_uip.c' ) then
       include = false
     end

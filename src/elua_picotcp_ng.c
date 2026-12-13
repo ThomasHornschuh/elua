@@ -2,8 +2,7 @@
 #ifdef ELUA_PICOTCP_NG
 
 #include "elua_net.h"
-#include "pico_device.h"
-#include "pico_dev_loop.h"
+#include "elua_picotcp_device.h"
 #include "pico_ipv4.h"
 #include "pico_socket.h"
 #include "pico_stack.h"
@@ -12,7 +11,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(ELUA_SIMULATOR)
 #include <time.h>
+#endif
 
 #define MAX_PENDING 8
 #define READ_BUFFER_SIZE 1460
@@ -37,15 +38,13 @@ static pending_accept_t pending_accepts[MAX_PENDING];
 static t_socketcallback socket_callback;
 static int tick_semaphore;
 static int last_error = ELUA_NET_ERR_OK;
+#if !defined(ELUA_SIMULATOR)
+/* PicoTCP-NG's generic GCC architecture consumes this monotonic millisecond
+ * clock.  The platform system timer reports microseconds. */
+volatile unsigned int pico_ms_tick;
+#endif
 static uintptr_t last_closed_socket;
 static int last_closed_socket_bound;
-
-/* The network device adapter is supplied by the selected platform.  The
- * simulator implementation uses Linux TAP; hardware platforms (including
- * Bonfire) can supply their own adapter without changing this wrapper. */
-extern int elua_pico_device_send(struct pico_device *dev, void *buf, int len);
-extern int elua_pico_device_poll(struct pico_device *dev, int loop_score);
-extern void elua_pico_device_set_destroy(struct pico_device *dev);
 
 /* PicoTCP-NG requires the embedding application to supply TCP sequence
  * randomness.  Keep this independent of the Linux TAP backend so a future
@@ -114,9 +113,13 @@ static void socket_event(uint16_t events, struct pico_socket *sock)
 
 static void wait_for_stack(void)
 {
-  struct timespec delay = { 0, 1000000 };
   elua_pico_tick();
-  nanosleep(&delay, NULL);
+#if defined(ELUA_SIMULATOR)
+  {
+    struct timespec delay = { 0, 1000000 };
+    nanosleep(&delay, NULL);
+  }
+#endif
 }
 
 static int map_socket_option(int option)
@@ -165,33 +168,9 @@ static int parse_ipv4(const char *text, struct pico_ip4 *address)
   return 1;
 }
 
-static struct pico_ip4 configured_ipv4(uint8_t a, uint8_t b,
-                                        uint8_t c, uint8_t d)
-{
-  struct pico_ip4 address;
-  uint8_t octets[4] = { a, b, c, d };
-
-  memcpy(&address.addr, octets, sizeof(octets));
-  return address;
-}
-
 int elua_pico_init(void)
 {
-#if ELUA_PICOTCP_TAP
-  struct pico_ip4 tap_address = configured_ipv4(ELUA_CONF_IPADDR0,
-                                                 ELUA_CONF_IPADDR1,
-                                                 ELUA_CONF_IPADDR2,
-                                                 ELUA_CONF_IPADDR3);
-  struct pico_ip4 tap_netmask = configured_ipv4(ELUA_CONF_NETMASK0,
-                                                 ELUA_CONF_NETMASK1,
-                                                 ELUA_CONF_NETMASK2,
-                                                 ELUA_CONF_NETMASK3);
-  struct pico_ip4 gateway = configured_ipv4(ELUA_CONF_DEFGW0,
-                                             ELUA_CONF_DEFGW1,
-                                             ELUA_CONF_DEFGW2,
-                                             ELUA_CONF_DEFGW3);
-  struct pico_ipv4_link *link;
-#endif
+  struct pico_ip4 platform_address = { 0 };
 
   pico_boot_log("PicoTCP-NG: booting stack\n");
   if( pico_stack_init(&pico_stack) != 0 || !pico_stack )
@@ -203,93 +182,23 @@ int elua_pico_init(void)
     return -1;
   }
 
-#if ELUA_PICOTCP_LOOPBACK
-  {
-    struct pico_ip4 loopback_address = configured_ipv4(ELUA_PICOTCP_LOOPBACK_IP0,
-                                                        ELUA_PICOTCP_LOOPBACK_IP1,
-                                                        ELUA_PICOTCP_LOOPBACK_IP2,
-                                                        ELUA_PICOTCP_LOOPBACK_IP3);
-    struct pico_ip4 loopback_netmask = configured_ipv4(ELUA_PICOTCP_LOOPBACK_NETMASK0,
-                                                        ELUA_PICOTCP_LOOPBACK_NETMASK1,
-                                                        ELUA_PICOTCP_LOOPBACK_NETMASK2,
-                                                        ELUA_PICOTCP_LOOPBACK_NETMASK3);
-    loopback_device = pico_loop_create(pico_stack);
-    if( !loopback_device ||
-        pico_ipv4_link_add(pico_stack, loopback_device, loopback_address,
-                           loopback_netmask) != 0 )
-    {
-      fprintf(stderr, "PicoTCP-NG: unable to configure loopback IPv4 device\n");
-      goto fail;
-    }
-    local_address = loopback_address;
-    pico_boot_log("PicoTCP-NG: loopback %u.%u.%u.%u/%u.%u.%u.%u ready\n",
-            ELUA_PICOTCP_LOOPBACK_IP0, ELUA_PICOTCP_LOOPBACK_IP1,
-            ELUA_PICOTCP_LOOPBACK_IP2, ELUA_PICOTCP_LOOPBACK_IP3,
-            ELUA_PICOTCP_LOOPBACK_NETMASK0, ELUA_PICOTCP_LOOPBACK_NETMASK1,
-            ELUA_PICOTCP_LOOPBACK_NETMASK2, ELUA_PICOTCP_LOOPBACK_NETMASK3);
-  }
-#endif
+  if( elua_pico_loopback_init(pico_stack, &loopback_device, &local_address) != 0 ||
+      elua_pico_platform_device_init(pico_stack, &pico_device, &platform_address) != 0 )
+    goto fail;
 
-#if ELUA_PICOTCP_TAP
-  if( !pico_ipv4_is_unicast(tap_address.addr) ||
-      !pico_ipv4_valid_netmask(tap_netmask.addr) ||
-      (gateway.addr && !pico_ipv4_is_unicast(gateway.addr)) )
+  /* A physical interface takes precedence when it is configured.  This keeps
+   * net.local_ip() deterministic while retaining a usable loopback fallback. */
+  if( pico_device )
+    local_address = platform_address;
+  if( !loopback_device && !pico_device )
   {
-    fprintf(stderr, "PicoTCP-NG: board-configured TAP IPv4 settings are invalid\n");
+    fprintf(stderr, "PicoTCP-NG: board configuration enables no network device\n");
     goto fail;
   }
-  {
-    const uint8_t *mac = platform_eth_init();
-    if( !mac )
-      goto fail;
-    pico_device = PICO_ZALLOC(sizeof(*pico_device));
-    if( !pico_device )
-    {
-      fprintf(stderr, "PicoTCP-NG: unable to allocate TAP device state\n");
-      platform_eth_close();
-      goto fail;
-    }
-    pico_device->send = elua_pico_device_send;
-    pico_device->poll = elua_pico_device_poll;
-    elua_pico_device_set_destroy(pico_device);
-    if( pico_device_init(pico_stack, pico_device, ELUA_PICOTCP_TAP_NAME, mac) != 0 )
-    {
-      platform_eth_close();
-      PICO_FREE(pico_device);
-      pico_device = NULL;
-      fprintf(stderr, "PicoTCP-NG: unable to initialize TAP device '%s'\n",
-              ELUA_PICOTCP_TAP_NAME);
-      goto fail;
-    }
-  }
-  if( pico_ipv4_link_add(pico_stack, pico_device, tap_address, tap_netmask) != 0 )
-  {
-    fprintf(stderr, "PicoTCP-NG: unable to configure TAP IPv4 address\n");
-    goto fail;
-  }
-  link = pico_ipv4_link_by_dev(pico_stack, pico_device);
-  if( !link ||
-      (gateway.addr && pico_ipv4_route_add(pico_stack, (struct pico_ip4){ 0 },
-                                           (struct pico_ip4){ 0 }, gateway,
-                                           1, link) != 0) )
-  {
-    fprintf(stderr, "PicoTCP-NG: unable to configure TAP route\n");
-    goto fail;
-  }
-  local_address = tap_address;
-  pico_boot_log("PicoTCP-NG: TAP %s %u.%u.%u.%u/%u.%u.%u.%u ready\n",
-          ELUA_PICOTCP_TAP_NAME, ELUA_CONF_IPADDR0, ELUA_CONF_IPADDR1,
-          ELUA_CONF_IPADDR2, ELUA_CONF_IPADDR3, ELUA_CONF_NETMASK0,
-          ELUA_CONF_NETMASK1, ELUA_CONF_NETMASK2, ELUA_CONF_NETMASK3);
-#endif
-
-#if !ELUA_PICOTCP_LOOPBACK && !ELUA_PICOTCP_TAP
-  fprintf(stderr, "PicoTCP-NG: board configuration enables no network device\n");
-  goto fail;
-#endif
   return 0;
 
 fail:
+  elua_pico_platform_device_shutdown();
   deinit_stack();
   pico_device = NULL;
   loopback_device = NULL;
@@ -303,9 +212,7 @@ void elua_pico_shutdown(void)
    * gone away, so only release the host device here and let process exit
    * reclaim the stack.  A reusable hardware lifecycle needs its own ordered
    * shutdown path. */
-#if ELUA_PICOTCP_TAP
-  platform_eth_close();
-#endif
+  elua_pico_platform_device_shutdown();
   pico_device = NULL;
 }
 
@@ -313,6 +220,9 @@ void elua_pico_tick(void)
 {
   if( pico_stack && !tick_semaphore )
   {
+#if !defined(ELUA_SIMULATOR)
+    pico_ms_tick = (unsigned int)(platform_timer_read_sys() / 1000u);
+#endif
     ++tick_semaphore;
     pico_stack_tick(pico_stack);
     --tick_semaphore;

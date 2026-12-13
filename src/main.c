@@ -116,7 +116,15 @@ int main( void )
     #include "elua_net.h"
 
     if( elua_pico_init() != 0 )
+    {
+#ifdef ELUA_SIMULATOR
       hostif_exit( 1 );
+#else
+      /* Device initialization already emitted a diagnostic.  Do not start
+       * Lua with a partially initialized network stack. */
+      while( 1 );
+#endif
+    }
 
  #endif
 

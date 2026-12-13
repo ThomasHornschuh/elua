@@ -5,7 +5,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR=${1:-.build-sim-picotcp-warnings}
-PICO_BUILD_DIR=picotcp/build-elua-sim
+PICO_BUILD_DIR=picotcp/build-elua-sim_picotcp_loopback
 LOG=$(mktemp "${TMPDIR:-/tmp}/elua-picotcp-sim-build.XXXXXX.log")
 trap 'rm -f "$LOG"' EXIT
 

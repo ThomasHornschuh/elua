@@ -6,6 +6,7 @@ sim=${ELUA_SIM:-"$root/elua_lua_sim_picotcp.elf"}
 # Must match ELUA_PICOTCP_TAP_NAME in boards/known/sim_picotcp.lua.
 tap_name=elua0
 tap_created=0
+reuse_tap=${ELUA_TAP_REUSE:-0}
 sim_pid=
 peer_pid=
 tmpdir=$(mktemp -d)
@@ -30,13 +31,16 @@ trap cleanup EXIT
 for command in ip python3 timeout; do command -v "$command" >/dev/null || fail "required command '$command' is unavailable"; done
 [[ -x $sim ]] || fail "simulator executable not found: $sim"
 if ip link show dev "$tap_name" >/dev/null 2>&1; then
-  fail "board-configured TAP interface $tap_name already exists"
+  [[ $reuse_tap == 1 ]] || fail "board-configured TAP interface $tap_name already exists"
+  ip -4 addr show dev "$tap_name" | grep -Fq '192.168.254.1/30' ||
+    fail "reused TAP interface $tap_name lacks 192.168.254.1/30"
+  ip link set dev "$tap_name" up
+else
+  ip tuntap add dev "$tap_name" mode tap
+  tap_created=1
+  ip address add 192.168.254.1/30 dev "$tap_name"
+  ip link set dev "$tap_name" up
 fi
-
-ip tuntap add dev "$tap_name" mode tap
-tap_created=1
-ip address add 192.168.254.1/30 dev "$tap_name"
-ip link set dev "$tap_name" up
 
 # The host is the TCP listener.  This exercises eLua's outgoing TCP path
 # without Lua-side accept/callback lifetime concerns.

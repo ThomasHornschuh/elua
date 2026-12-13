@@ -79,6 +79,11 @@ LUALIB_API int ( luaopen_fs )( lua_State *L );
 #define MOD_REG_NUMBER( L, name, val )\
   lua_pushnumber( L, val );\
   lua_setfield( L, -2, name )
+
+/* Lua 5.3+ distinguishes integer and floating-point numbers. */
+#define MOD_REG_INTEGER( L, name, val )\
+  lua_pushinteger( L, (lua_Integer)( val ) );\
+  lua_setfield( L, -2, name )
     
 #endif
 

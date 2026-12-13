@@ -1,6 +1,9 @@
 
 local source_dir = "picotcp"
-local build_dir = "build-elua-sim"
+local board = comp.board:lower()
+local is_simulator = board == "sim_picotcp" or board == "sim_picotcp_loopback"
+local is_bonfire_arty = board == "bonfire_arty_work"
+local build_dir = "build-elua-" .. board
 local revision = "d2f46200b0768bb1d08aff6ed575abeacf8cb557"
 
 local function run(command, description)
@@ -28,22 +31,47 @@ if checked_out ~= revision then
 end
 
 print("WARNING: PicoTCP-NG is GPL-2.0-only OR GPL-3.0-only; consider the applicable GPL terms before distributing binaries that include it.")
-print("[CONFIG] Building PicoTCP-NG for the native Linux simulator.")
--- Keep upstream PicoTCP-NG diagnostics local to its Make invocation. The
--- pinned checkout is never patched or vendored by eLua; force-include an eLua
--- policy header because PicoTCP-NG enables several diagnostics after
--- EXTRA_CFLAGS is expanded in its Makefile.
-local extra_cflags = "-include ../src/platform/sim/picotcp_warning_policy.h"
-if comp.picotcp_log == 1 then
-  extra_cflags = extra_cflags .. " -Ddbg=printf"
+if not is_simulator and not is_bonfire_arty then
+  print("[CONFIG] ERROR: PicoTCP-NG is supported only by sim_picotcp profiles and bonfire_arty_work.")
+  os.exit(1)
 end
+
+local extra_cflags = ""
+local dhcp_client = 1
+local dns_client = 1
+local tftp = 1
+local device_loop = comp.picotcp_loopback
+local generic = 0
+
+if is_simulator then
+  print("[CONFIG] Building PicoTCP-NG for the native Linux simulator.")
+  -- Keep upstream diagnostics local to the simulator build.  The pinned
+  -- checkout is never patched or vendored by eLua.
+  extra_cflags = "-include ../src/platform/sim/picotcp_warning_policy.h"
+  if comp.picotcp_log == 1 then
+    extra_cflags = extra_cflags .. " -Ddbg=printf"
+  end
+  dhcp_client = 0
+  dns_client = 0
+  tftp = 0
+else
+  print("[CONFIG] Building PicoTCP-NG for Bonfire Arty RV32.")
+  -- The selected compiler has an RV64 prefix but builds RV32IM firmware.
+  -- Supply the ABI explicitly to the third-party Makefile, which does not
+  -- inherit eLua's platform flags at this stage.
+  extra_cflags = "-march=rv32im_zicsr_zifencei -mabi=ilp32"
+  generic = 1
+end
+
+local ar = comp.CC:gsub("gcc$", "ar")
+local ranlib = comp.CC:gsub("gcc$", "ranlib")
 run(string.format(
-  "make -C %s PREFIX=%s CC=%s DEBUG=%d EXTRA_CFLAGS='%s' TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
-  "MCAST=0 NAT=0 DEVLOOP=%d DHCP_CLIENT=0 DHCP_SERVER=0 DNS_CLIENT=0 MDNS=0 TFTP=0 " ..
+  "make -C %s PREFIX=%s CC=%s AR=%s RANLIB=%s DEBUG=0 GENERIC=%d EXTRA_CFLAGS='%s' TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
+  "MCAST=0 NAT=0 DEVLOOP=%d DHCP_CLIENT=%d DHCP_SERVER=0 DNS_CLIENT=%d MDNS=0 TFTP=%d " ..
   "AODV=0 OLSR=0 SNTP_CLIENT=0 IPV6=0 TUN=0 TAP=0 VDE=0 PCAP=0 PPP=0 " ..
   "6LOWPAN=0 PACKET_SOCKET=0 RAW=0 lib",
-  source_dir, build_dir, comp.CC, comp.picotcp_log, extra_cflags,
-  comp.picotcp_loopback
+  source_dir, build_dir, comp.CC, ar, ranlib, generic, extra_cflags, device_loop,
+  dhcp_client, dns_client, tftp
 ), "PicoTCP-NG build")
 
 local prefix = source_dir .. "/" .. build_dir

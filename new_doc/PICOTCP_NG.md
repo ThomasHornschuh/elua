@@ -1,4 +1,4 @@
-# PicoTCP-NG on the Linux simulator
+# PicoTCP-NG profiles
 
 ## Supported profile and licensing
 
@@ -32,11 +32,12 @@ PicoTCP-NG revision; later builds reuse that checkout. To refresh a damaged
 checkout, remove the ignored `picotcp/` directory and rebuild. The static
 PicoTCP-NG library is built from that source for the native Linux target.
 
-PicoTCP-NG is currently supported only for the native Linux simulator
-profiles. The Bonfire Arty PicoTCP configuration and all other PicoTCP targets
-fail early with an unsupported-profile diagnostic; the legacy Bonfire adapter
-is not silently compiled against the new API. The profiles use static IPv4 and
-do not enable DHCP, DNS, mDNS, TFTP, or IPv6.
+PicoTCP-NG is the only eLua PicoTCP backend; the incompatible legacy wrapper
+and legacy EtherLite PicoTCP driver are not selected or retained. The simulator profiles use
+static IPv4 and intentionally do not enable DHCP, DNS, mDNS, TFTP, or IPv6.
+The Bonfire Arty development profile described below builds DHCP, DNS, and TFTP
+support into its separate RV32 archive, but its runtime configuration remains
+limited to loopback until the EtherLite adapter follow-up is enabled.
 
 The pinned third-party build has a simulator-local diagnostic policy in
 `config/picotcp.lua`. It suppresses only known warnings from the unmodified
@@ -55,9 +56,35 @@ Synchronous `net.lookup` accepts numeric IPv4 addresses only; asynchronous DNS
 lookup is unsupported and `net.nameserver` returns `-1`. `net.recv` supports a
 byte count, not line mode. `net.debug` has no logging backend and specifying a
 log file returns an unsupported-operation error. The existing TCP socket
-options remain available through the Lua `net` constants and methods. The eLua
-`net` socket, TCP, UDP, close, timer, and socket callback surface remains
-available.
+options remain available through the Lua `net` constants and methods. Under
+Lua 5.5, `net` socket, error, and timeout constants are stored as integer
+numbers rather than floats. The eLua `net` socket, TCP, UDP, close,
+timer, and socket callback surface remains available.
+
+## Bonfire Arty RV32 loopback build
+
+`board=bonfire_arty_work` is the local Bonfire Arty PicoTCP-NG development
+profile. It uses the selected RV32IM compiler and creates
+`picotcp/build-elua-bonfire_arty_work/lib/libpicotcp.a`; the target archive is
+never shared with the simulator build. It enables IPv4, Ethernet framing,
+ICMPv4, TCP, UDP, the internal loopback device, DHCP client, DNS client, and
+TFTP support. It does not use Linux headers, syscalls, TAP, or a host-specific
+warning policy.
+
+```sh
+export PATH=/home/thomas/opt/riscv-gnu-toolchain/bin:$PATH
+export TARGET_PREFIX=riscv64-unknown-elf
+lua5.1 build_elua.lua board=bonfire_arty_work lua_version=lua55 libc=newlib \
+  build_mode=build_dir_linearized build_dir=.build-bonfire-arty-picotcp
+```
+
+At this stage `net` is available over the configured `127.0.0.1/8` internal
+loopback device. DHCP/DNS negotiation, physical Ethernet, and the eLua TFTP
+service require the subsequent EtherLite and TFTP work; their library objects
+being present is not a claim that those services have been validated. When a
+platform later provides both a physical interface and loopback,
+`net.local_ip()` deterministically selects the physical interface address;
+loopback remains the fallback.
 
 ## Board-configured loopback and TAP devices
 
@@ -114,8 +141,10 @@ sudo env ELUA_SIM="$PWD/elua_lua_sim_picotcp.elf" \
 ```
 
 The helper needs Linux `iproute2`, Python 3, `/dev/net/tun`, and `CAP_NET_ADMIN`
-(or equivalent root privileges). It does not change the default route or DNS,
-and does not attach to a LAN or physical interface. It uses bounded connection
+(or equivalent root privileges). By default it creates and removes `elua0`; to
+use an existing test TAP with the required `192.168.254.1/30` address, run it
+with `ELUA_TAP_REUSE=1`. It does not change the default route or DNS, and does
+not attach to a LAN or physical interface. It uses bounded connection
 and process timeouts and prints `PASS:` only after the known TCP request and
 response complete and the interface is removed. Ordinary simulator tests and
 the unprivileged build do not invoke this helper or require TAP privileges.
@@ -191,8 +220,15 @@ statistics fail predictably rather than using host DNS or a physical network.
 
 ## Portability boundary
 
-The PicoTCP-NG wrapper uses a platform-neutral device-adapter interface. The
-Linux implementation in `src/platform/sim/picotcp_tap.c` is the only code that
-opens `/dev/net/tun`. A future Bonfire Arty adapter can provide the same
-interface over its Ethernet driver without importing TAP code; it remains a
-separate follow-up and is not enabled by this simulator profile.
+The common wrapper owns PicoTCP stack lifetime, socket APIs, and scheduling.
+It calls the platform-neutral lifecycle in `inc/elua_picotcp_device.h` for a
+reusable loopback initializer and an optional platform device initializer. An
+initializer either registers a complete device or fails with a diagnostic;
+the platform shutdown hook releases external resources before stack teardown.
+
+`src/platform/sim/picotcp_device.c` is the only source that opens
+`/dev/net/tun`, and it compiles that code only when the simulator TAP device is
+selected. The Bonfire Arty work profile currently uses only the internal
+PicoTCP loop device and its no-op platform initializer does not compile the
+simulator source or any Linux host header. Its physical EtherLite adapter
+remains a separate follow-up.

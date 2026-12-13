@@ -108,9 +108,9 @@ For guidance on making an eLua C module build with both Lua 5.1 and Lua 5.5,
 including a `pd` walkthrough and a coding-agent checklist, see
 [Lua 5.5 module porting](LUA55_MODULE_PORTING.md).
 
-The opt-in native Linux PicoTCP-NG/TAP profile, including its GPL notice,
-runtime configuration, and privileged TCP integration check, is documented in
-[PicoTCP-NG on the Linux simulator](PICOTCP_NG.md). The regular `sim` board
+The opt-in PicoTCP-NG simulator and Bonfire Arty loopback profiles, including
+the GPL notice, runtime configuration, and privileged simulator TAP check, are
+documented in [PicoTCP-NG profiles](PICOTCP_NG.md). The regular `sim` board
 remains network-free.
 
 For the Lua 5.5 architecture, target status, Picolibc policy, deliberate
