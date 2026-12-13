@@ -5,6 +5,9 @@
 #include "elua_picotcp_device.h"
 #include "pico_ipv4.h"
 #include "pico_socket.h"
+#ifdef BUILD_TFTP
+#include "pico_tftp.h"
+#endif
 #ifdef BUILD_DHCPC
 #include "pico_dhcp_client.h"
 #endif
@@ -286,6 +289,25 @@ void elua_pico_tick(void)
 void elua_pico_unwind(void)
 {
   tick_semaphore = 0;
+}
+
+struct pico_stack *elua_pico_get_stack(void)
+{
+  return pico_stack;
+}
+
+int elua_pico_tftp_listen(void (*callback)(union pico_address *address,
+                                           uint16_t port, uint16_t opcode,
+                                           char *filename, int32_t length))
+{
+#if defined(BUILD_TFTP)
+  if( !pico_stack || !callback )
+    return -1;
+  return pico_tftp_listen(pico_stack, PICO_PROTO_IPV4, callback);
+#else
+  (void)callback;
+  return -1;
+#endif
 }
 
 void elua_pico_setdebug(bool enabled)

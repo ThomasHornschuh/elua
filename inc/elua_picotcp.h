@@ -36,8 +36,15 @@ typedef struct  _dns_result {
 
 typedef void (*t_socketcallback)(t_socket_event ev, uintptr_t socket);
 
-
-
+/* The shell TFTP service uses the same PicoTCP-NG stack as the Lua net
+ * module.  It runs only from normal shell/poll context, never from an IRQ. */
+struct pico_stack;
+struct pico_tftp_session;
+union pico_address;
+int elua_pico_tftp_listen(void (*callback)(union pico_address *address,
+                                           uint16_t port, uint16_t opcode,
+                                           char *filename, int32_t length));
+struct pico_stack *elua_pico_get_stack(void);
 
 int elua_pico_init(void);
 void elua_pico_shutdown(void);

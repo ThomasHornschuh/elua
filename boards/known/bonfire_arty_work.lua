@@ -36,9 +36,11 @@ return {
       -- default route, and DHCP-provided DNS server on the EtherLite device.
       ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0"
     },
-    -- Enable PicoTCP-NG DHCP and DNS runtime support.
+    -- Enable PicoTCP-NG DHCP/DNS and the shell TFTP server.  The server
+    -- exposes only simple filenames below /mmc/tftp.
     dhcp = true,
-    dns = true
+    dns = true,
+    tftp = true
   },
   config = {
     vtmr = { num = 4, freq = 50 },

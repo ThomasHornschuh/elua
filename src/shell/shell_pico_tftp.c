@@ -1,193 +1,213 @@
 #include "platform_conf.h"
 
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 #include <errno.h>
 #include "shell.h"
 #include "common.h"
 #include "type.h"
+#include "elua_stdio.h"
 
 #if defined(BUILD_PICOTCP) && defined(BUILD_TFTP)
 
-#include "pico_stack.h"
+#include "elua_picotcp.h"
 #include "pico_ipv4.h"
 #include "pico_tftp.h"
 
-#pragma message "Build TFTP server"
-
-const char shell_help_tftp[] = "tftp\n";
-const char shell_help_summary_tftp[] = "Starts a tftp server in the background (experimental)";
-
-extern char *shell_prog;
+const char shell_help_tftp[] = "\n";
+const char shell_help_summary_tftp[] = "start the PicoTCP-NG TFTP server for /mmc/tftp";
 
 #ifndef ELUA_TFTP_PATHPREFIX
 #define ELUA_TFTP_PATHPREFIX "/mmc/tftp/"
 #endif
 
-#ifndef ELUA_TFTP_BUFSIZE
-#define ELUA_TFTP_BUFSIZE 65535
-#endif
+#define ELUA_TFTP_FILENAME_MAX 96
 
-typedef  struct {
-  FILE * f;
+typedef struct {
+  FILE *file;
   uint16_t opcode;
-  char filebuf[ELUA_TFTP_BUFSIZE];
-} t_file_ctx;
+  uint8_t buffer[PICO_TFTP_PAYLOAD_SIZE];
+} tftp_file_context;
 
-#define tftplog printf //temporary 
-
-// int (*user_cb)(struct pico_tftp_session *session, uint16_t event, uint8_t *block, int32_t len, void *arg)
-
-static int cb_tftp_txrx(struct pico_tftp_session *session, uint16_t event,
-                        uint8_t *block, int32_t _len, void *arg)
+/* The server accepts a basename only.  This prevents a peer on the (trusted)
+ * TFTP network from escaping ELUA_TFTP_PATHPREFIX through an absolute path or
+ * a parent-directory component. */
+static int tftp_filename_is_safe(const char *filename)
 {
-t_file_ctx *ctx = (t_file_ctx *)arg;  
-const char *trans_error = "tftp  error, aborting transfer\n"; 
-uint8_t buffer[PICO_TFTP_PAYLOAD_SIZE];
-int len;
+  size_t len;
+  size_t i;
 
+  if (!filename || !*filename || strchr(filename, '/') || strchr(filename, '\\'))
+    return 0;
+  len = strlen(filename);
+  if (len >= ELUA_TFTP_FILENAME_MAX || !strcmp(filename, ".") || !strcmp(filename, ".."))
+    return 0;
+  for (i = 0; i < len; ++i)
+    if (!isalnum((unsigned char)filename[i]) && filename[i] != '.' &&
+        filename[i] != '_' && filename[i] != '-')
+      return 0;
+  return 1;
+}
 
-switch (event) {
-
-    case PICO_TFTP_EV_OK:
-     
-      if ( ctx->opcode==PICO_TFTP_RRQ ) {
-         // send
-        len = fread(buffer,1,PICO_TFTP_PAYLOAD_SIZE,ctx->f);
-        if ( len<0 ) {
-          tftplog(trans_error);
-          pico_tftp_abort(session,-1,trans_error);
-          return 0;
-        } else {
-          pico_tftp_send(session,buffer,len);
-        }
-
-      } else {
-
-         //recevice
-         if ( _len>0 ) {
-            int written = fwrite(block,1,_len,ctx->f);
-            if (written!=_len) {
-              tftplog(trans_error);
-              pico_tftp_abort(session,-1,trans_error);
-              return 0;
-            }
-        }
-      }
-      break;
-    case PICO_TFTP_EV_ERR_PEER:
-    case PICO_TFTP_EV_ERR_LOCAL:
-      tftplog("tftp error %s at session %lx\n",(char*)block, (uint32_t)session);
-      break;
-    case  PICO_TFTP_EV_SESSION_CLOSE:
-      tftplog("tftp  session %lx closed\n",(uint32_t)session);
-      fclose(ctx->f);
-      free(ctx);
-      break;
-    default:
-      tftplog("unsupported event: %d\n",event);  
-  } 
-  return 0;
-}                        
-
-
-static t_file_ctx *open_file(char * filename, char* mode, uint16_t opcode)
+static void tftp_close_context(tftp_file_context *context)
 {
-char path[128];
-t_file_ctx *ctx;
-FILE *f;
+  if (context->file)
+    fclose(context->file);
+  free(context);
+}
 
-  strncpy(path,ELUA_TFTP_PATHPREFIX,sizeof(path));
-  strncat(path,filename,sizeof(path)-1);
-  tftplog("open file %s mode %s\n",path,mode);
-  
-  f=elua_fopen(path,mode);
-  if (!f) {
-    if (errno != ENOENT) {
-        perror("tftp: Unable to open file");
-    }
+static tftp_file_context *tftp_open_file(const char *filename, const char *mode,
+                                         uint16_t opcode)
+{
+  char path[sizeof(ELUA_TFTP_PATHPREFIX) + ELUA_TFTP_FILENAME_MAX];
+  tftp_file_context *context;
+  int result;
+
+  result = snprintf(path, sizeof(path), "%s%s", ELUA_TFTP_PATHPREFIX, filename);
+  if (result < 0 || (size_t)result >= sizeof(path))
     return NULL;
-  } else {
-    ctx = malloc(sizeof(t_file_ctx));
-    if (!ctx) {
-      fclose(f);
-      return NULL; // TODO: Better error handling
-    }
-    setvbuf(f,ctx->filebuf,_IOFBF,ELUA_TFTP_BUFSIZE);
-    ctx->f = f;
-    ctx->opcode = opcode;
-    return ctx; 
-  }  
-}
 
-
-static void tftp_server_callback( union pico_address *addr, uint16_t port,
-                                  uint16_t opcode, char *filename, int32_t len )
-{
-
-struct pico_tftp_session *session;
-t_file_ctx *ctx;
-char ip_s[16];
-
-  pico_ipv4_to_string(ip_s,addr->ip4.addr);
-  tftplog("new request from remote address %s port %d opcode %d\n", ip_s,short_be(port),opcode);
-  
-  switch(opcode) {
-    case PICO_TFTP_RRQ:
-        ctx = open_file(filename,"r",opcode);
-        if (!ctx) { 
-          pico_tftp_reject_request(addr,port,-1,"file could not be opened");
-          return;
-        } else {
-          session = pico_tftp_session_setup(addr,PICO_PROTO_IPV4);
-          pico_tftp_start_tx(session,port,filename,cb_tftp_txrx,ctx);
-        }
-        break;
-    case PICO_TFTP_WRQ:
-        ctx = open_file(filename,"w",opcode);
-        if (!ctx) { 
-          pico_tftp_reject_request(addr,port,-1,"file could not be created");
-          return;
-        } else {
-          session = pico_tftp_session_setup(addr,PICO_PROTO_IPV4);
-          pico_tftp_start_rx(session,port,filename,cb_tftp_txrx,ctx);
-        }
-        break;
-    default:
-        return;    
+  context = malloc(sizeof(*context));
+  if (!context)
+    return NULL;
+  context->file = elua_fopen(path, mode);
+  if (!context->file) {
+    printf("TFTP: cannot open %s: %s\n", path, strerror(errno));
+    free(context);
+    return NULL;
   }
-  tftplog("tftp %s session %lx for %s\n",opcode==PICO_TFTP_RRQ?"tx":"rx", (uint32_t)session, filename);  
+  context->opcode = opcode;
+  return context;
 }
 
-
-static void tftp_server_main()
+static int tftp_transfer_callback(struct pico_tftp_session *session,
+                                  uint16_t event, uint8_t *block,
+                                  int32_t length, void *arg)
 {
+  tftp_file_context *context = (tftp_file_context *)arg;
+  size_t count;
 
-   int err=pico_tftp_listen(PICO_PROTO_IPV4,tftp_server_callback);
-   tftplog(err?"tfp start failed\n":"tftp start sucessfull\n");
+  if (event != PICO_TFTP_EV_OK) {
+    printf("TFTP: transfer aborted (event %u): %s\n", (unsigned)event,
+           block ? (char *)block : "no diagnostic");
+    tftp_close_context(context);
+    return -1;
+  }
+
+  if (context->opcode == PICO_TFTP_RRQ) {
+    count = fread(context->buffer, 1, sizeof(context->buffer), context->file);
+    if (ferror(context->file)) {
+      printf("TFTP: read failure; aborting transfer\n");
+      tftp_close_context(context);
+      pico_tftp_abort(session, TFTP_ERR_EACC, "Local read failure");
+      return -1;
+    }
+    if (pico_tftp_send(session, context->buffer, (int32_t)count) < 0) {
+      printf("TFTP: unable to send file data; aborting transfer\n");
+      tftp_close_context(context);
+      pico_tftp_abort(session, TFTP_ERR_UNDEF, "Unable to send file data");
+      return -1;
+    }
+    if (count < sizeof(context->buffer)) {
+      printf("TFTP: download complete\n");
+      tftp_close_context(context);
+    }
+    return 0;
+  }
+
+  if (length < 0 || fwrite(block, 1, (size_t)length, context->file) != (size_t)length) {
+    printf("TFTP: local write failure; aborting transfer\n");
+    tftp_close_context(context);
+    pico_tftp_abort(session, TFTP_ERR_EACC, "Local write failure");
+    return -1;
+  }
+  if (length < PICO_TFTP_PAYLOAD_SIZE) {
+    printf("TFTP: upload complete\n");
+    tftp_close_context(context);
+  }
+  return 0;
 }
 
-
-
-void shell_tftp( int argc, char **argv )
+static void tftp_server_callback(union pico_address *address, uint16_t port,
+                                 uint16_t opcode, char *filename, int32_t length)
 {
-  tftp_server_main();
+  struct pico_stack *stack = elua_pico_get_stack();
+  struct pico_tftp_session *session;
+  tftp_file_context *context;
+  const char *mode;
+
+  (void)length;
+  if (!stack)
+    return;
+  if (!tftp_filename_is_safe(filename)) {
+    printf("TFTP: rejected unsafe filename\n");
+    pico_tftp_reject_request(stack, address, port, TFTP_ERR_EACC,
+                             "Only simple filenames are permitted");
+    return;
+  }
+
+  if (opcode == PICO_TFTP_RRQ)
+    mode = "rb";
+  else if (opcode == PICO_TFTP_WRQ)
+    mode = "wb";
+  else {
+    pico_tftp_reject_request(stack, address, port, TFTP_ERR_EILL, "Unsupported request");
+    return;
+  }
+
+  context = tftp_open_file(filename, mode, opcode);
+  if (!context) {
+    pico_tftp_reject_request(stack, address, port,
+                             opcode == PICO_TFTP_RRQ ? TFTP_ERR_ENOENT : TFTP_ERR_EACC,
+                             opcode == PICO_TFTP_RRQ ? "File not found" : "Cannot create file");
+    return;
+  }
+
+  session = pico_tftp_session_setup(stack, address, PICO_PROTO_IPV4);
+  if (!session) {
+    printf("TFTP: cannot create transfer session\n");
+    tftp_close_context(context);
+    pico_tftp_reject_request(stack, address, port, TFTP_ERR_UNDEF, "No transfer session");
+    return;
+  }
+
+  if ((opcode == PICO_TFTP_RRQ &&
+       pico_tftp_start_tx(stack, session, port, filename, tftp_transfer_callback, context) != 0) ||
+      (opcode == PICO_TFTP_WRQ &&
+       pico_tftp_start_rx(stack, session, port, filename, tftp_transfer_callback, context) != 0)) {
+    printf("TFTP: cannot start transfer\n");
+    tftp_close_context(context);
+    pico_tftp_reject_request(stack, address, port, TFTP_ERR_UNDEF, "Cannot start transfer");
+    return;
+  }
+
+  printf("TFTP: %s %s\n", opcode == PICO_TFTP_RRQ ? "serving" : "receiving", filename);
 }
 
-#else 
+void shell_tftp(int argc, char **argv)
+{
+  (void)argv;
+  if (argc != 1) {
+    SHELL_SHOW_HELP(tftp);
+    return;
+  }
+  if (elua_pico_tftp_listen(tftp_server_callback) != 0) {
+    printf("TFTP: server already running or could not start\n");
+    return;
+  }
+  printf("TFTP: server listening on UDP port 69 at %s\n", ELUA_TFTP_PATHPREFIX);
+}
+
+#else
 
 const char shell_help_tftp[] = "";
 const char shell_help_summary_tftp[] = "";
 
-void shell_tftp( int argc, char **argv )
+void shell_tftp(int argc, char **argv)
 {
-  shellh_not_implemented_handler( argc, argv );
+  shellh_not_implemented_handler(argc, argv);
 }
-
 
 #endif

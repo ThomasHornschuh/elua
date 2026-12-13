@@ -76,6 +76,47 @@ software receive FIFO; it does not call PicoTCP or Lua from the hardware IRQ.
 `net.get_driver_stats()` returns received-frame and FIFO-overflow counters in
 the buffered profile.
 
+## eLua TFTP server
+
+The `tftp` shell command starts the PicoTCP-NG TFTP server on UDP port 69. Run
+it only after the DHCP lease is installed and create the serving directory
+first:
+
+```text
+mkdir /mmc/tftp
+ tftp
+TFTP: server listening on UDP port 69 at /mmc/tftp/
+```
+
+The command starts one server for the running firmware; a second invocation
+reports that it is already running. A controlled host on the same trusted LAN
+can download a board file (TFTP RRQ) and upload a host file (TFTP WRQ), for
+example with BusyBox:
+
+```sh
+# Board -> host: requires /mmc/tftp/known.txt on the Arty.
+busybox tftp -g -r known.txt -l /tmp/known.txt <arty-dhcp-ip>
+
+# Host -> board: creates or overwrites /mmc/tftp/upload.txt on the Arty.
+busybox tftp -p -l /tmp/send.txt -r upload.txt <arty-dhcp-ip>
+```
+
+The server accepts only nonempty simple basenames made from letters, digits,
+`.`, `_`, and `-`; it rejects absolute paths, directory separators, `.` and
+`..`. Consequently both reads and writes stay below `/mmc/tftp`. Read failures,
+missing files, unsafe names, local write failures, aborted peers, and a failed
+or duplicate listen operation produce `TFTP:` diagnostics on the serial
+console. Transfers are processed by PicoTCP-NG during normal stack polling;
+the EtherLite ISR never invokes the service, PicoTCP-NG, or Lua.
+
+TFTP has no authentication, confidentiality, or integrity protection. Anyone
+who can reach UDP port 69 on the selected network can read permitted files or
+write/overwrite permitted names. Use it only on an isolated, trusted test LAN;
+do not expose the board or its TFTP port to an untrusted network. If a transfer
+stalls, preserve the serial diagnostic, verify the DHCP address and peer
+routing/firewall, then retry with a fresh filename. The boot monitor's TFTP
+service at `192.168.26.127` is separate and is not an eLua TFTP test target.
+
 ## Interactive checks
 
 At the eLua shell, enter Lua with `lua`. For the Bonfire RISC-V module, the
