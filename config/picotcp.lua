@@ -65,16 +65,45 @@ end
 
 local ar = comp.CC:gsub("gcc$", "ar")
 local ranlib = comp.CC:gsub("gcc$", "ranlib")
-run(string.format(
-  "make -C %s PREFIX=%s CC=%s AR=%s RANLIB=%s DEBUG=0 GENERIC=%d EXTRA_CFLAGS='%s' TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
+local build_command = string.format(
+  "make -j -s -C %s PREFIX=%s CC=%s AR=%s RANLIB=%s DEBUG=0 GENERIC=%d EXTRA_CFLAGS='%s' TCP=1 UDP=1 ETH=1 IPV4=1 IPV4FRAG=1 ICMP4=1 " ..
   "MCAST=0 NAT=0 DEVLOOP=%d DHCP_CLIENT=%d DHCP_SERVER=0 DNS_CLIENT=%d MDNS=0 TFTP=%d " ..
   "AODV=0 OLSR=0 SNTP_CLIENT=0 IPV6=0 TUN=0 TAP=0 VDE=0 PCAP=0 PPP=0 " ..
   "6LOWPAN=0 PACKET_SOCKET=0 RAW=0 lib",
   source_dir, build_dir, comp.CC, ar, ranlib, generic, extra_cflags, device_loop,
   dhcp_client, dns_client, tftp
-), "PicoTCP-NG build")
+)
 
 local prefix = source_dir .. "/" .. build_dir
+local stamp = prefix .. "/.elua-build-fingerprint"
+-- Upstream moves object files to PREFIX, so a later `make lib` recompiles all
+-- objects.  Reuse its archive only for a clean checkout and identical eLua
+-- configuration.  A dirty checkout deliberately builds every time.
+local git_status = utils.exec_capture(
+  "git -C " .. source_dir .. " status --porcelain --untracked-files=all -- . ':(exclude)build-elua-*'", true)
+local configuration = build_command .. "\n" .. (utils.get_hash_of_file("config/picotcp.lua") or "")
+if is_simulator then
+  configuration = configuration .. "\n" .. (utils.get_hash_of_file("src/platform/sim/picotcp_warning_policy.h") or "")
+end
+local cache_key = checked_out .. ":" .. utils.get_hash_of_string(configuration)
+local stamp_file = io.open(stamp, "r")
+local old_cache_key = stamp_file and stamp_file:read("*l") or nil
+if stamp_file then stamp_file:close() end
+
+if git_status == "" and old_cache_key == cache_key and
+   utils.is_file(prefix .. "/lib/libpicotcp.a") and
+   utils.is_file(prefix .. "/include/pico_stack.h") then
+  print("[CONFIG] Reusing unchanged PicoTCP-NG build.")
+else
+  print("[CONFIG] Building PicoTCP-NG.")
+  os.remove(stamp)
+  run(build_command, "PicoTCP-NG build")
+  if git_status == "" then
+    local new_stamp = assert(io.open(stamp, "w"))
+    new_stamp:write(cache_key, "\n")
+    new_stamp:close()
+  end
+end
 addlf(sf("-L%s/lib", prefix))
 addlib("picotcp")
 addi(prefix .. "/include")
