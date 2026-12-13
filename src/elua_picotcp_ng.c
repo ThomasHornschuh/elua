@@ -5,6 +5,12 @@
 #include "elua_picotcp_device.h"
 #include "pico_ipv4.h"
 #include "pico_socket.h"
+#ifdef BUILD_DHCPC
+#include "pico_dhcp_client.h"
+#endif
+#ifdef BUILD_DNS
+#include "pico_dns_client.h"
+#endif
 #include "pico_stack.h"
 
 #include <errno.h>
@@ -38,6 +44,10 @@ static pending_accept_t pending_accepts[MAX_PENDING];
 static t_socketcallback socket_callback;
 static int tick_semaphore;
 static int last_error = ELUA_NET_ERR_OK;
+#ifdef BUILD_DHCPC
+static int dhcp_state = ELUA_DHCP_UNCONFIGURED;
+static uint32_t dhcp_uid;
+#endif
 #if !defined(ELUA_SIMULATOR)
 /* PicoTCP-NG's generic GCC architecture consumes this monotonic millisecond
  * clock.  The platform system timer reports microseconds. */
@@ -168,6 +178,28 @@ static int parse_ipv4(const char *text, struct pico_ip4 *address)
   return 1;
 }
 
+#ifdef BUILD_DHCPC
+static void dhcp_callback(void *cookie, int code)
+{
+  if( code != PICO_DHCP_SUCCESS )
+  {
+    dhcp_state = ELUA_DCHP_FAILURE;
+    fprintf(stderr, "PicoTCP-NG: DHCP negotiation failed; retry continues in background\n");
+    return;
+  }
+  local_address = pico_dhcp_get_address(cookie);
+  dhcp_state = ELUA_DHCP_SUCCESS;
+#ifdef BUILD_DNS
+  {
+    struct pico_ip4 server = pico_dhcp_get_nameserver(cookie, 0);
+    if( server.addr )
+      pico_dns_client_nameserver(pico_stack, &server, PICO_DNS_NS_ADD);
+  }
+#endif
+  pico_boot_log("PicoTCP-NG: DHCP lease installed\n");
+}
+#endif
+
 int elua_pico_init(void)
 {
   struct pico_ip4 platform_address = { 0 };
@@ -189,7 +221,19 @@ int elua_pico_init(void)
   /* A physical interface takes precedence when it is configured.  This keeps
    * net.local_ip() deterministic while retaining a usable loopback fallback. */
   if( pico_device )
+  {
     local_address = platform_address;
+#ifdef BUILD_DHCPC
+    if( pico_dhcp_initiate_negotiation(pico_device, dhcp_callback, &dhcp_uid) != 0 )
+    {
+      dhcp_state = ELUA_DCHP_FAILURE;
+      fprintf(stderr, "PicoTCP-NG: unable to start DHCP; retry requires restart\n");
+    }
+#endif
+#ifdef BUILD_DNS
+    pico_dns_client_init(pico_stack);
+#endif
+  }
   if( !loopback_device && !pico_device )
   {
     fprintf(stderr, "PicoTCP-NG: board configuration enables no network device\n");
@@ -307,7 +351,11 @@ int elua_pico_isbound(uintptr_t socket)
 
 int elua_net_dhcp_state(void)
 {
+#ifdef BUILD_DHCPC
+  return dhcp_state;
+#else
   return ELUA_DCHP_DISABLED;
+#endif
 }
 
 elua_net_socket_t elua_net_socket(int type)

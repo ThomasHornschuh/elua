@@ -23,6 +23,8 @@ return {
     xmodem = true,
     tcpip = {
       stack = "picotcp",
+      buffered = true,
+      buffers = 16,
       loopback = true,
       loopback_ip = "127.0.0.1",
       loopback_netmask = "255.0.0.0",
