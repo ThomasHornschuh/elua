@@ -1,7 +1,7 @@
 -- Lua 5.5 work configuration for the Bonfire Arty board.
 --
--- This profile is the Bonfire Arty PicoTCP-NG development profile.  It starts
--- with the internal loopback device; EtherLite transport is added separately.
+-- This profile is the Bonfire Arty PicoTCP-NG development profile.  It enables
+-- EtherLite Ethernet and the independent internal loopback device.
 
 return {
   cpu = 'BONFIRE_ARTY_10',
@@ -32,12 +32,11 @@ return {
       -- TAP is a simulator-only device and is never selected for Bonfire.
       tap = false,
       log = true,
-      -- These physical-interface values are reserved for the EtherLite
-      -- follow-up; loopback does not use them.
+      -- DHCP starts from the unspecified address and installs the lease,
+      -- default route, and DHCP-provided DNS server on the EtherLite device.
       ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0"
     },
-    -- Enable the corresponding PicoTCP-NG library modules.  DHCP/DNS runtime
-    -- configuration requires the EtherLite adapter and is not started yet.
+    -- Enable PicoTCP-NG DHCP and DNS runtime support.
     dhcp = true,
     dns = true
   },

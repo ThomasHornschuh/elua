@@ -36,8 +36,8 @@ PicoTCP-NG is the only eLua PicoTCP backend; the incompatible legacy wrapper
 and legacy EtherLite PicoTCP driver are not selected or retained. The simulator profiles use
 static IPv4 and intentionally do not enable DHCP, DNS, mDNS, TFTP, or IPv6.
 The Bonfire Arty development profile described below builds DHCP, DNS, and TFTP
-support into its separate RV32 archive, but its runtime configuration remains
-limited to loopback until the EtherLite adapter follow-up is enabled.
+support into its separate RV32 archive and enables its EtherLite Ethernet
+interface in addition to internal loopback.
 
 The pinned third-party build has a simulator-local diagnostic policy in
 `config/picotcp.lua`. It suppresses only known warnings from the unmodified
@@ -78,13 +78,19 @@ lua5.1 build_elua.lua board=bonfire_arty_work lua_version=lua55 libc=newlib \
   build_mode=build_dir_linearized build_dir=.build-bonfire-arty-picotcp
 ```
 
-At this stage `net` is available over the configured `127.0.0.1/8` internal
-loopback device. DHCP/DNS negotiation, physical Ethernet, and the eLua TFTP
-service require the subsequent EtherLite and TFTP work; their library objects
-being present is not a claim that those services have been validated. When a
-platform later provides both a physical interface and loopback,
-`net.local_ip()` deterministically selects the physical interface address;
-loopback remains the fallback.
+The profile enables the generic eLua Ethernet device through Bonfire's
+`platform_eth_*` interface, backed by the EtherLite platform driver. The
+EtherLite RX interrupt is dispatched through eLua's `INT_ETHERNET_RECV` C
+handler into the configured `PICOTCP_BUFFERED` software FIFO; PicoTCP-NG frame
+delivery occurs only from its normal device poll callback. No TAP code is
+selected for this target.
+
+DHCP starts from `0.0.0.0` and continues in the background. A successful lease
+updates the PicoTCP-NG IPv4 link, default route, DNS nameserver, and
+`net.local_ip()`; while waiting, loopback remains independently usable at
+`127.0.0.1`. The local development LAN has demonstrated a lease for the Arty
+and a Lua TCP echo exchange from `/mmc/tcp_echo.lua`. The boot monitor's TFTP
+service remains separate from eLua networking.
 
 ## Board-configured loopback and TAP devices
 
@@ -214,21 +220,20 @@ intentionally unsupported DNS client.
 `net.tick` remains exported for legacy programs. It explicitly services the
 stack, but normal simulator operation also services PicoTCP while Lua executes
 and while the shell is idle; applications do not need polling loops solely for
-transport progress. Unsupported `net.lookup` hostname callbacks,
-`net.nameserver`, debug-file logging, line-mode `net.recv`, and legacy driver
-statistics fail predictably rather than using host DNS or a physical network.
+transport progress. The simulator profile intentionally has no DNS client, so
+hostname callbacks and `net.nameserver` remain unsupported there; numeric IPv4
+lookup continues to work. This limitation does not apply to the Arty profile.
 
 ## Portability boundary
 
 The common wrapper owns PicoTCP stack lifetime, socket APIs, and scheduling.
-It calls the platform-neutral lifecycle in `inc/elua_picotcp_device.h` for a
-reusable loopback initializer and an optional platform device initializer. An
-initializer either registers a complete device or fails with a diagnostic;
-the platform shutdown hook releases external resources before stack teardown.
+It calls the reusable loopback initializer and an optional platform device
+initializer. The generic `src/picotcp_driver.c` implements configured physical
+Ethernet using only eLua's `platform_eth_*` and interrupt APIs; it contains no
+EtherLite register access. `src/platform/bonfire/xil_etherlite.c` remains the
+hardware-only implementation of that platform contract.
 
 `src/platform/sim/picotcp_device.c` is the only source that opens
 `/dev/net/tun`, and it compiles that code only when the simulator TAP device is
-selected. The Bonfire Arty work profile currently uses only the internal
-PicoTCP loop device and its no-op platform initializer does not compile the
-simulator source or any Linux host header. Its physical EtherLite adapter
-remains a separate follow-up.
+selected. The Arty profile never compiles simulator TAP code or Linux host
+headers.

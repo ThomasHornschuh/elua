@@ -48,6 +48,34 @@ a successful upload does not validate eLua networking. The
 profile. Use its generic TFTP procedures only for a different explicitly
 selected board profile or transfer mode.
 
+## Ethernet, DHCP, and DNS checks
+
+`bonfire_arty_work` enables EtherLite Ethernet, PicoTCP-NG internal loopback,
+DHCP, and DNS. Connect the board to a DHCP/DNS-capable LAN before booting.
+The serial boot log should include `PicoTCP-NG: DHCP lease installed`; without
+a lease, negotiation continues in the background and loopback remains usable.
+
+At the eLua Lua prompt, print the selected physical lease address and perform
+a bounded DNS lookup:
+
+```lua
+local net = require "net"
+print(net.unpackip(net.local_ip(), "*s"))
+local ip = net.lookup("your-controlled-dns-name.example")
+print(net.unpackip(ip, "*s"))
+```
+
+`net.lookup` returns zero for an unresolved name or a DNS timeout. Numeric IPv4
+strings continue to work without DNS. `net.nameserver(ip, "add")` and
+`net.nameserver(ip, "delete")` manage PicoTCP-NG nameservers; `ip` is the
+integer form returned by `net.packip`. Do not use the boot monitor's TFTP
+address as proof of eLua networking: boot-monitor TFTP is a separate stack.
+
+The generic PicoTCP-NG driver uses eLua's Ethernet interrupt dispatch and a
+software receive FIFO; it does not call PicoTCP or Lua from the hardware IRQ.
+`net.get_driver_stats()` returns received-frame and FIFO-overflow counters in
+the buffered profile.
+
 ## Interactive checks
 
 At the eLua shell, enter Lua with `lua`. For the Bonfire RISC-V module, the

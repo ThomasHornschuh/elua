@@ -333,18 +333,85 @@ void elua_pico_timer_cancel(uint32_t id)
     pico_timer_cancel(pico_stack, id);
 }
 
+#ifdef BUILD_DNS
+static void dns_complete(dns_result_t *result)
+{
+  result->success = true; /* Completion; ipaddr remains zero on lookup failure. */
+  if( result->cb )
+    result->cb(result);
+}
+
+static void dns_numeric_callback(uint64_t time, void *argument)
+{
+  (void)time;
+  dns_complete((dns_result_t *)argument);
+}
+
+static void dns_callback(char *text_address, void *argument)
+{
+  dns_result_t *result = (dns_result_t *)argument;
+
+  if( text_address )
+  {
+    struct pico_ip4 address;
+    if( parse_ipv4(text_address, &address) )
+      result->ipaddr = address.addr;
+  }
+  dns_complete(result);
+}
+#endif
+
 dns_result_t *elua_net_lookup_async(const char *hostname, t_dnscallback callback)
 {
+#ifdef BUILD_DNS
+  dns_result_t *result;
+  struct pico_ip4 numeric;
+
+  if( !hostname || !pico_stack )
+    return NULL;
+  result = malloc(sizeof(*result));
+  if( !result )
+    return NULL;
+  result->ipaddr = 0;
+  result->success = false;
+  result->cb = callback;
+  if( parse_ipv4(hostname, &numeric) )
+  {
+    result->ipaddr = numeric.addr;
+    if( !callback )
+    {
+      result->success = true;
+      return result;
+    }
+    if( pico_timer_add(pico_stack, 0, dns_numeric_callback, result) != 0 )
+      return result;
+    free(result);
+    return NULL;
+  }
+  if( pico_dns_client_getaddr(pico_stack, hostname, dns_callback, result) == 0 )
+    return result;
+  free(result);
+#else
   (void)hostname;
   (void)callback;
+#endif
   return NULL;
 }
 
 int elua_pico_change_nameserver(elua_net_ip address, uint8_t flag)
 {
+#ifdef BUILD_DNS
+  struct pico_ip4 server;
+  if( !pico_stack )
+    return -1;
+  server.addr = address.ipaddr;
+  return pico_dns_client_nameserver(pico_stack, &server,
+                                    flag ? PICO_DNS_NS_ADD : PICO_DNS_NS_DEL);
+#else
   (void)address;
   (void)flag;
   return -1;
+#endif
 }
 
 elua_net_ip elua_net_get_localip(void)
@@ -540,8 +607,27 @@ elua_net_ip elua_net_lookup(const char *hostname)
 {
   elua_net_ip address = { 0 };
   struct pico_ip4 parsed;
+
   if( parse_ipv4(hostname, &parsed) )
+  {
     address.ipaddr = parsed.addr;
+    return address;
+  }
+#ifdef BUILD_DNS
+  {
+    dns_result_t *result = elua_net_lookup_async(hostname, NULL);
+    uint64_t started = platform_timer_read_sys();
+    if( !result )
+      return address;
+    while( !result->success &&
+           platform_timer_read_sys() - started <
+             (uint64_t)PICOTCP_DHCP_TIMEOUT * 1000u )
+      wait_for_stack();
+    if( result->success )
+      address.ipaddr = result->ipaddr;
+    free(result);
+  }
+#endif
   return address;
 }
 
