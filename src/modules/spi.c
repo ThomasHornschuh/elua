@@ -72,7 +72,7 @@ static int spi_rw_helper( lua_State *L, int withread )
       value = platform_spi_send_recv( id, lua_tointeger( L, i ) );
       if( withread )
       {
-        lua_pushnumber( L, value );
+        lua_pushinteger( L, (lua_Integer)value );
         lua_rawseti( L, -2, residx ++ );
       }
     }
@@ -84,7 +84,7 @@ static int spi_rw_helper( lua_State *L, int withread )
         value = platform_spi_send_recv( id, sval[ j ] );
         if( withread )
         {
-          lua_pushnumber( L, value );
+          lua_pushinteger( L, (lua_Integer)value );
           lua_rawseti( L, -2, residx ++ );
         }
       }
@@ -130,8 +130,8 @@ LUALIB_API int luaopen_spi( lua_State *L )
   luaL_register( L, AUXLIB_SPI, spi_map );
   
   // Add the MASTER and SLAVE constants (for spi.setup)
-  MOD_REG_NUMBER( L, "MASTER", PLATFORM_SPI_MASTER );
-  MOD_REG_NUMBER( L, "SLAVE", PLATFORM_SPI_SLAVE );  
+  MOD_REG_INTEGER( L, "MASTER", PLATFORM_SPI_MASTER );
+  MOD_REG_INTEGER( L, "SLAVE", PLATFORM_SPI_SLAVE );  
   
   return 1;
 #endif // #if LUA_OPTIMIZE_MEMORY > 0  

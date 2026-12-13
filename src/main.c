@@ -69,8 +69,8 @@ void boot_rpc( void )
   // Start RPC Server
   lua_getglobal( L, "rpc" );
   lua_getfield( L, -1, "server" );
-  lua_pushnumber( L, RPC_UART_ID );
-  lua_pushnumber( L, RPC_TIMER_ID );
+  lua_pushinteger( L, RPC_UART_ID );
+  lua_pushinteger( L, RPC_TIMER_ID );
   lua_pcall( L, 2, 0, 0 );
 }
 #endif // #ifdef ELUA_BOOT_RPC

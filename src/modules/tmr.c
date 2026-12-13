@@ -25,7 +25,7 @@ static int tmrh_timer_op( lua_State* L, int op )
   id = ( unsigned )luaL_optinteger( L, 1, PLATFORM_TIMER_SYS_ID );
   MOD_CHECK_TIMER( id );
   res = platform_timer_op( id, op, 0 );
-  lua_pushnumber( L, ( lua_Number )res );
+  lua_pushinteger( L, (lua_Integer)res );
   return 1;  
 }
 
@@ -62,10 +62,10 @@ static int tmr_gettimediff( lua_State* L )
     
   id = ( unsigned )luaL_optinteger( L, 1, PLATFORM_TIMER_SYS_ID ); 
   MOD_CHECK_TIMER( id );
-  start = ( timer_data_type )luaL_checknumber( L, 2 );
-  end = ( timer_data_type )luaL_checknumber( L, 3 );  
+  start = ( timer_data_type )luaL_checkinteger( L, 2 );
+  end = ( timer_data_type )luaL_checkinteger( L, 3 );  
   res = platform_timer_get_diff_us( id, start, end );
-  lua_pushnumber( L, ( lua_Number )res );
+  lua_pushinteger( L, (lua_Integer)res );
   return 1;    
 }
 
@@ -77,9 +77,9 @@ static int tmr_getdiffnow( lua_State *L )
 
   id = ( unsigned )luaL_optinteger( L, 1, PLATFORM_TIMER_SYS_ID );
   MOD_CHECK_TIMER( id );
-  start = ( timer_data_type )luaL_checknumber( L, 2 );
+  start = ( timer_data_type )luaL_checkinteger( L, 2 );
   res = platform_timer_get_diff_crt( id, start );
-  lua_pushnumber( L, ( lua_Number )res );
+  lua_pushinteger( L, (lua_Integer)res );
   return 1;
 }
 
@@ -92,7 +92,7 @@ static int tmr_getmindelay( lua_State* L )
   id = ( unsigned )luaL_optinteger( L, 1, PLATFORM_TIMER_SYS_ID );
   MOD_CHECK_TIMER( id );
   res = platform_timer_op( id, PLATFORM_TIMER_OP_GET_MIN_DELAY, 0 );
-  lua_pushnumber( L, ( lua_Number )res );
+  lua_pushinteger( L, (lua_Integer)res );
   return 1;
 }
 
@@ -105,7 +105,7 @@ static int tmr_getmaxdelay( lua_State* L )
   id = ( unsigned )luaL_optinteger( L, 1, PLATFORM_TIMER_SYS_ID );
   MOD_CHECK_TIMER( id );
   res = platform_timer_op( id, PLATFORM_TIMER_OP_GET_MAX_DELAY, 0 );
-  lua_pushnumber( L, ( lua_Number )res );
+  lua_pushinteger( L, (lua_Integer)res );
   return 1;
 }
 
@@ -223,10 +223,10 @@ LUALIB_API int luaopen_tmr( lua_State *L )
   lua_pushvalue( L, -1 );
   lua_setmetatable( L, -2 );  
 #endif // #if VTMR_NUM_TIMERS > 0
-  MOD_REG_NUMBER( L, "SYS_TIMER", PLATFORM_TIMER_SYS_ID );
+  MOD_REG_INTEGER( L, "SYS_TIMER", PLATFORM_TIMER_SYS_ID );
 #ifdef HAS_TMR_MATCH_INT
-  MOD_REG_NUMBER( L, "INT_ONESHOT", PLATFORM_TIMER_INT_ONESHOT );
-  MOD_REG_NUMBER( L, "INT_CYCLIC", PLATFORM_TIMER_INT_CYCLIC );
+  MOD_REG_INTEGER( L, "INT_ONESHOT", PLATFORM_TIMER_INT_ONESHOT );
+  MOD_REG_INTEGER( L, "INT_CYCLIC", PLATFORM_TIMER_INT_CYCLIC );
 #endif //#ifdef HAS_TMR_MATCH_INT
   return 1;
 #endif // #if LUA_OPTIMIZE_MEMORY > 0

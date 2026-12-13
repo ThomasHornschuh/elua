@@ -34,7 +34,7 @@
 // See also patches to the bit module
 
 #define TO_32BIT(L, n)                    \
-  ( ( (s64)luaL_checknumber((L), (n))) & 0x0ffffffff  )
+  ( ((lua_Integer)luaL_checkinteger((L), (n))) & 0x0ffffffffl  )
 
 
 
@@ -82,7 +82,7 @@ static int cpu_r32( lua_State *L )
 
   luaL_checkinteger( L, 1 );
   addr = ( u32 )TO_32BIT( L, 1 );
-  lua_pushnumber( L, ( lua_Number )( *( u32* )addr ) );
+  lua_pushinteger( L, *( u32* )addr );
   return 1;
 }
 
@@ -105,7 +105,7 @@ static int cpu_r16( lua_State *L )
 
   luaL_checkinteger( L, 1 );
   addr = ( u32 )TO_32BIT( L, 1 );
-  lua_pushnumber( L, ( lua_Number )( *( u16* )addr ) );
+  lua_pushinteger( L, *( u16* )addr );
   return 1;
 }
 
@@ -128,7 +128,7 @@ static int cpu_r8( lua_State *L )
 
   luaL_checkinteger( L, 1 );
   addr = ( u32 )TO_32BIT( L, 1 );
-  lua_pushnumber( L, ( lua_Number )( *( u8* )addr ) );
+  lua_pushinteger( L, *( u8* )addr );
   return 1;
 }
 
@@ -220,7 +220,7 @@ static int cpu_mt_index( lua_State *L )
   {
     if( !strcmp( cpu_constants[ i ].name, key ) )
     {
-      lua_pushnumber( L, cpu_constants[ i ].val );
+      lua_pushinteger( L, (lua_Integer)cpu_constants[ i ].val );
       return 1;
     }
     i ++;

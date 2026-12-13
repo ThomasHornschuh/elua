@@ -11,7 +11,7 @@
 
 static int riscv_readcsr( lua_State* L )
 {
-  unsigned csr = ( unsigned )luaL_checknumber( L, 1 );
+  unsigned csr = ( unsigned )luaL_checkinteger( L, 1 );
   unsigned r;
   switch(csr) {
   case CSR_MISA: r=read_csr(misa); break;
@@ -22,7 +22,7 @@ static int riscv_readcsr( lua_State* L )
   default: r= -1;
   }
 
-  lua_pushnumber( L,( lua_Number ) r );
+  lua_pushinteger( L, (lua_Integer)r );
   return 1;
 }
 
@@ -31,7 +31,7 @@ extern uint32_t *pmtime; // declared in platform_int.c
 static int riscv_readmtime( lua_State* L )
 {
 
-  lua_pushnumber( L, (lua_Number)pmtime[0] );
+  lua_pushinteger( L, (lua_Integer)pmtime[0] );
 
   return 1;
 }
@@ -41,7 +41,7 @@ static int riscv_readmcycle( lua_State* L )
 {
 u64 cycle=platform_timer_sys_raw_read();
 
-  lua_pushnumber( L, (lua_Number)cycle);
+  lua_pushinteger( L, cycle );
   return 1;
 }
 
@@ -77,7 +77,7 @@ u64 val;
    val= read_csr(minstret);
 #endif  
 
-   lua_pushnumber( L,( lua_Number )val );
+   lua_pushinteger( L, (lua_Integer)val );
 
   return 1;
 }
@@ -112,11 +112,11 @@ LUALIB_API int luaopen_riscv(lua_State *L)
 {
 #if defined(ELUA_LUA55)
   /* linit.c has already created bonfire.riscv as the stack top. */
-  MOD_REG_NUMBER( L, "misa", CSR_MISA );
-  MOD_REG_NUMBER( L, "mimpid", CSR_MIMPID );
-  MOD_REG_NUMBER( L, "mstatus", CSR_MSTATUS );
-  MOD_REG_NUMBER( L, "mie", CSR_MIE );
-  MOD_REG_NUMBER( L, "mip", CSR_MIP );
+  MOD_REG_INTEGER( L, "misa", CSR_MISA );
+  MOD_REG_INTEGER( L, "mimpid", CSR_MIMPID );
+  MOD_REG_INTEGER( L, "mstatus", CSR_MSTATUS );
+  MOD_REG_INTEGER( L, "mie", CSR_MIE );
+  MOD_REG_INTEGER( L, "mip", CSR_MIP );
   return 0;
 #else
   LREGISTER( L, "riscv", riscv_map );

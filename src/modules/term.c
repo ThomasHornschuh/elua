@@ -208,9 +208,9 @@ LUALIB_API int luaopen_term( lua_State* L )
   lua_setmetatable( L, -2 );  
   
   // Register the constants for "getch"
-  lua_pushnumber( L, TERM_INPUT_DONT_WAIT );
+  lua_pushinteger( L, (lua_Integer)TERM_INPUT_DONT_WAIT );
   lua_setfield( L, -2, "NOWAIT" );  
-  lua_pushnumber( L, TERM_INPUT_WAIT );
+  lua_pushinteger( L, (lua_Integer)TERM_INPUT_WAIT );
   lua_setfield( L, -2, "WAIT" );  
   
   return 1;

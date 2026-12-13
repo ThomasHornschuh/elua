@@ -171,7 +171,7 @@ static int l_unpack(lua_State *L)               /** unpack(s,f,[init]) */
   }
  }
 done:
- lua_pushnumber(L,i+1);
+ lua_pushinteger(L,(lua_Integer)(i+1));
  lua_replace(L,-n-2);
  return n+1;
 }

@@ -581,7 +581,7 @@ static int read_variable( Transport *tpt, lua_State *L )
       break;
 
     case RPC_NUMBER:
-      lua_pushnumber( L, transport_read_number( tpt ) );
+      lua_pushinteger( L, transport_read_number( tpt ) );
       break;
 
     case RPC_STRING:
@@ -1460,7 +1460,7 @@ static int rpc_peek( lua_State *L )
   if ( transport_is_open( &handle->atpt ) )
   {
     if ( transport_readable( &handle->atpt ) )
-      lua_pushnumber( L, 1 );
+      lua_pushinteger( L, 1 );
     else
       lua_pushnil( L );
 
@@ -1471,14 +1471,14 @@ static int rpc_peek( lua_State *L )
   if ( transport_is_open( &handle->ltpt ) )
   {
     if ( transport_readable( &handle->ltpt ) )
-      lua_pushnumber ( L, 1 );
+      lua_pushinteger ( L, 1 );
     else
       lua_pushnil( L );
 
     return 1;
   }
 
-  lua_pushnumber( L, 0 );
+  lua_pushinteger( L, 0 );
   return 1;
 }
 

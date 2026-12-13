@@ -46,7 +46,7 @@ typedef struct
 
 
 #define sock_check( L, idx ) ( sock_t* )luaL_checkudata( L, idx, NET_META_NAME )
-#define lua_puship( L, ip )   lua_pushnumber( L, ( lua_Number )ip )
+#define lua_puship( L, ip )   lua_pushinteger( L, (lua_Integer)ip )
 
 static lua_State *G_state =NULL;
 
@@ -557,7 +557,7 @@ static void cb_timer(uint64_t time, void * arg)
    if ( lua_isfunction( L, -1) ) {
      
      // Do the callback
-     lua_pushnumber( L, time );
+     lua_pushinteger( L, (lua_Integer)time );
      int res = net_lua_resume( L, 1 );
      if (  res != 0 && res !=LUA_YIELD ) {
         callback_error( L );
@@ -789,8 +789,8 @@ u64  net_total_packets;
 
 static int net_get_driver_stats( lua_State *L ) 
 {
-   lua_pushnumber( L, (lua_Number)net_total_packets );
-   lua_pushnumber( L, (lua_Number)net_fifo_overflow );
+   lua_pushinteger( L, net_total_packets );
+   lua_pushinteger( L, net_fifo_overflow );
    return 2;
 
 }
