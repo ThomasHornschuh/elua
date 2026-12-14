@@ -44,6 +44,14 @@ def main(sim):
         with image.open('wb') as f:
             f.truncate(16 * 1024 * 1024)
         sp.run(['mformat', '-i', image, '::'], check=True)
+        # Exceed both the device frame (2048) and the old HTTP reader (4096).
+        expected = {}
+        for i in range(120):
+            name = f'F{i:04}.BIN'
+            (root/name).write_bytes(bytes(i))
+            expected[name] = i
+        sp.run(['mcopy', '-i', image, *(root/n for n in expected), '::/'], check=True)
+        sp.run(['mmd', '-i', image, '::/EMPTY'], check=True)
         with running([sys.executable, '-m', 'elua_host.broker', '--agent-bind', '192.168.254.1'],
                      env={**ENV, 'ELUA_AGENT_KEY': secret}), (root / 'sim.log').open('wb') as log, \
              running([sim], cwd=tmp, stdin=sp.PIPE, stdout=log, stderr=log) as device:
@@ -67,6 +75,11 @@ def main(sim):
             shell('agent connect')
             wait_state(True)
             print('PASS: CLI -> loopback broker -> authenticated simulator over TAP', flush=True)
+            entries = json.loads(cli('list', '/mmc').stdout)['entries']
+            assert len(entries) == len(expected)+1
+            assert {e['name'].upper(): e['size'] for e in entries if e['type']=='file'} == expected
+            assert json.loads(cli('list', '/mmc/EMPTY').stdout)['entries'] == []
+            print('PASS: complete 121-entry FAT directory and empty directory over TAP', flush=True)
             source, dest = root/'source', root/'dest'
             for blob in (b'', bytes(range(256))*9+b'\x00\xff'):
                 source.write_bytes(blob)

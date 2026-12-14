@@ -24,11 +24,14 @@ class Client:
             conn.request(method, target, source, headers)
             reply = conn.getresponse()
             if reply.status != 200:
-                raise BrokerError(f'{reply.status}: ' + json.loads(reply.read(4096)).get('code', 'unknown_error'))
+                code = json.loads(reply.read(4096)).get('code', 'unknown_error')
+                if route == '/v1/fs/list' and code == 'too_large':
+                    raise BrokerError('Directory too large for single-frame listing; update agent firmware and restart the broker.')
+                raise BrokerError(f'{reply.status}: {code}')
             if dest is not None:
                 shutil.copyfileobj(reply, dest, length=65536)
                 return
-            return json.loads(reply.read(4096))
+            return json.load(reply) if route == '/v1/fs/list' else json.loads(reply.read(4096))
         except (OSError, http.client.HTTPException, ValueError) as err:
             raise BrokerError(f'broker request failed: {err}') from err
         finally:

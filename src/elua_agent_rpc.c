@@ -1,5 +1,5 @@
 #include "platform_conf.h"
-#ifdef ELUA_AGENT_SIM
+#ifdef ELUA_MANAGEMENT_AGENT
 #include "elua_agent.h"
 #include "elua_agent_ws.h"
 #include "elua_stdio.h"
@@ -14,6 +14,8 @@
 struct request { unsigned id, version, offset, size, fields; char op[32], path[122]; };
 struct cursor { const uint8_t *p, *end; };
 static FILE *file;
+static DM_DIR *directory;
+static unsigned page_size;
 static unsigned owner, offset, total;
 static int writing;
 static char body[ELUA_AGENT_WS_MAX_PAYLOAD];
@@ -83,6 +85,8 @@ static int error(unsigned id, const char *code) {
 }
 void elua_agent_abort_file(void) {
   if (file) fclose(file);
+  if (directory) dm_closedir(directory);
+  directory=NULL; page_size=0;
   file=NULL; owner=offset=total=0; writing=0;
 }
 /* elua_fopen falls back to host fopen on unmatched paths in the simulator.
@@ -97,22 +101,30 @@ static int device_file(const char *path) {
   }
   return 0;
 }
-static int list(unsigned id, const char *path) {
-  DM_DIR *d = dm_opendir(path);
+static int list_page(unsigned id) {
   struct dm_dirent *e;
-  size_t used=12;
-  if (!d) return error(id,"not_found");
+  unsigned count=0;
+  size_t used=sizeof("{\"entries\":[")-1;
   strcpy(body,"{\"entries\":[");
-  while ((e=dm_readdir(d))) {
+  for (;;) {
+    /* Stop before advancing the cursor if even a maximum-length name may
+     * not fit. Reserve room for metadata, the page suffix and RPC envelope. */
+    if (page_size && count && (count>=page_size || sizeof(body)-used<DM_MAX_FNAME_LENGTH+160u)) {
+      offset+=count;
+      snprintf(body+used,sizeof(body)-used,"],\"next\":%u}",offset);
+      return reply(id,body);
+    }
+    e=dm_readdir(directory);
+    if (!e) break;
     const unsigned char *p=(const unsigned char *)e->fname;
     int n;
     while (*p && *p>=32 && *p<127 && *p!='"' && *p!='\\') ++p;
-    if (*p) { dm_closedir(d); return error(id,"unsupported_name"); }
-    n=snprintf(body+used,sizeof(body)-used,"%s{\"name\":\"%s\",\"type\":\"%s\",\"size\":%lu}",used==12?"":",",e->fname,DM_DIRENT_IS_DIR(e)?"directory":"file",(unsigned long)e->fsize);
-    if (n<0 || used+n+64 >= sizeof(body)) { dm_closedir(d); return error(id,"too_large"); }
-    used+=n;
+    if (*p) { elua_agent_abort_file(); return error(id,"unsupported_name"); }
+    n=snprintf(body+used,sizeof(body)-used,"%s{\"name\":\"%s\",\"type\":\"%s\",\"size\":%lu}",count?",":"",e->fname,DM_DIRENT_IS_DIR(e)?"directory":"file",(unsigned long)e->fsize);
+    if (n<0 || used+n+64 >= sizeof(body)) { elua_agent_abort_file(); return error(id,"too_large"); }
+    used+=n; ++count;
   }
-  dm_closedir(d); strcpy(body+used,"]}"); return reply(id,body);
+  elua_agent_abort_file(); strcpy(body+used,"]}"); return reply(id,body);
 }
 static void put32(uint8_t *p,unsigned v) {
   p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;
@@ -139,6 +151,11 @@ int elua_agent_rpc(uint8_t opcode,const uint8_t *data,size_t len) {
   if (opcode!=1 || !object(&c,&r,0)) return 0;
   space(&c);
   if (c.p!=c.end || (r.fields&7)!=7 || r.version!=1 || !r.id) return 0;
+  if (directory) {
+    if (owner!=r.id) return error(r.id,"busy");
+    if (strcmp(r.op,"fs.list.next") || !(r.fields&32) || r.offset!=offset) return 0;
+    return list_page(r.id);
+  }
   if (file) {
     if (owner!=r.id) return error(r.id,"busy");
     if (!writing && !strcmp(r.op,"stream.ack") && (r.fields&32) && r.offset==offset) return chunk(0,NULL,0);
@@ -152,7 +169,14 @@ int elua_agent_rpc(uint8_t opcode,const uint8_t *data,size_t len) {
   /* Never allow libc to interpret a simulator host path. */
   if ((strncmp(r.path,"/mmc",4) && strncmp(r.path,"/rom",4)) ||
       (r.path[4] && r.path[4]!='/') || strstr(r.path,"..") || strchr(r.path,':')) return error(r.id,"invalid_path");
-  if (!strcmp(r.op,"fs.list")) return list(r.id,r.path);
+  if (!strcmp(r.op,"fs.list")) {
+    directory=dm_opendir(r.path);
+    if (!directory) return error(r.id,"not_found");
+    owner=r.id; offset=0;
+    /* Without size, preserve the original single-response contract. */
+    page_size=r.size;
+    return list_page(r.id);
+  }
   if (!device_file(r.path)) return error(r.id,"invalid_path");
   if (!strcmp(r.op,"fs.write.begin")) {
     if (strncmp(r.path,"/mmc/",5)) return error(r.id,"read_only");

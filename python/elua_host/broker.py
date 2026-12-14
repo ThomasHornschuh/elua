@@ -21,6 +21,32 @@ async def response(w, status, body, content_type='application/json'):
     await w.drain()
 
 
+async def directory_response(w, agent, page):
+    """Forward pages as one chunked JSON object, retaining only one page."""
+    offset = 0
+    w.write(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n'
+            b'Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n')
+    while True:
+        entries = page.get('entries')
+        if not isinstance(entries, list):
+            raise wire.ProtocolError('missing directory entries')
+        chunk = b'{"entries":[' if offset == 0 else b',' if entries else b''
+        chunk += b','.join(wire.text(entry) for entry in entries)
+        offset += len(entries)
+        more = 'next' in page
+        if more and (not entries or type(page['next']) is not int or page['next'] != offset):
+            raise wire.ProtocolError('bad directory cursor')
+        if not more:
+            chunk += b']}'
+        w.write(f'{len(chunk):x}\r\n'.encode() + chunk + b'\r\n')
+        await asyncio.wait_for(w.drain(), 10)
+        if not more:
+            w.write(b'0\r\n\r\n')
+            await w.drain()
+            return
+        page = agent.result(await agent.control('fs.list.next', offset=offset))
+
+
 class Agent:
     def __init__(self, writer):
         self.writer = writer
@@ -136,7 +162,13 @@ class Broker:
             active = agent
             agent.busy = True
             agent.serial = agent.serial % 2147483647 + 1
+            if op == 'fs.list':
+                args['size'] = 24  # maximum entries per device reply, subject to frame size
             result = agent.result(await agent.control(op, **args))
+            if op == 'fs.list' and 'next' in result:
+                started = True
+                await directory_response(w, agent, result)
+                return
             if op.startswith(('fs.write.', 'fs.read.')) and result.get('stream') != 'begin':
                 raise wire.ProtocolError('missing stream.begin')
             if op == 'fs.write.begin':

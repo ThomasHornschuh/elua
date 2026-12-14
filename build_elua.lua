@@ -132,7 +132,8 @@ end
 
 builder:add_option( 'target', 'build "regular" float lua, 32 bit integer-only "lualong" or 64-bit integer only lua "lualonglong"', 'lua', { 'lua', 'lualong', 'lualonglong' } )
 builder:add_option( 'lua_version', 'select Lua runtime included in the firmware image', 'lua51', { 'lua51', 'lua55' } )
-builder:add_option( 'sim_agent', 'enable the experimental file agent on a PicoTCP simulator', false )
+builder:add_option( 'agent', 'enable the outbound PicoTCP management agent', false )
+builder:add_option( 'sim_agent', 'legacy alias for agent on PicoTCP simulators', false )
 builder:add_option( 'allocator', 'select memory allocator', 'auto', { 'newlib', 'multiple', 'simple', 'auto' } )
 builder:add_option( 'libc', 'select C library for no-network Bonfire Arty profiles (auto probes the selected compiler)', 'auto', { 'auto', 'newlib', 'picolibc' } )
 builder:add_option( 'board', 'selects board for target (cpu will be inferred)', nil, board_list )
@@ -421,6 +422,12 @@ source_files = source_files .. ' ' .. lua_source_files .. ' ' .. module_source_f
 if comp.lua_version == 'lua55' then addm( 'ELUA_LUA55' ) end
 -- Add uIP files manually because not all of them are included in the build ([TODO] why?)
  uip_files = ''
+if comp.agent or comp.sim_agent then
+  assert(bdata.ipstack == 'picotcp' and
+    (platform == 'sim' or (comp.board == 'bonfire_arty_work' and not comp.sim_agent)),
+    'agent requires a PicoTCP simulator or bonfire_arty_work (use agent=true for Bonfire)')
+  addm('ELUA_MANAGEMENT_AGENT')
+end
 if bdata.ipstack=="uip" then 
   uip_files = " " .. utils.prepend_path( "uip_arp.c uip.c uiplib.c dhcpc.c psock.c resolv.c uip-neighbor.c", "src/uip" )
 elseif bdata.ipstack=="picotcp" then

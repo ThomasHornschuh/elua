@@ -1,18 +1,41 @@
-# Single-device file agent: simulator milestone
+# Single-device eLua management agent
 
 `elua_host` is a standard-library Python 3.11+ broker and CLI. This slice implements
 status, directory listing, file read and file write on a real `sim_picotcp`
-Lua 5.5 simulator. The agent uses PicoTCP directly, not the Lua callback bridge
-or shell output. This is not yet a Bonfire firmware implementation.
+Lua 5.5 simulator. The same agent runs on the Bonfire Arty; its tunnel, status,
+reconnect and serial shell have a separate hardware check. The agent uses
+PicoTCP directly, not the Lua callback bridge or shell output.
+
+## Everyday Arty use: two terminals
+
+With the agent-enabled firmware already running at `eLua#`, close miniterm and
+stop any manually started broker. From the repository root:
+
+```sh
+# Terminal 1; leave running until finished
+./elua-agent start
+
+# Terminal 2, after the launcher prints Connected
+./elua-agent status
+./elua-agent list /mmc
+```
+
+`start` uses `/dev/ttyUSB1` at 500000 baud (requires pyserial), selects the
+host LAN address from the route to the lab board, and provisions a newly
+generated key and, when needed, a fresh seed. It verifies a real status RPC
+before reporting success. It reserves the serial console for the session;
+Ctrl-C disconnects the board and releases the port. No key copying, environment
+variables, firmware reload or interactive serial terminal are required. If a
+board has no agent firmware yet, load it once as described below. For other
+wiring use `./elua-agent start --serial DEVICE --bind HOST_LAN_IP`.
 
 ## Build and reproduce the round trip
 
-Use the dependencies in [`PICOTCP_NG.md`](../new_doc/PICOTCP_NG.md), plus OpenSSL
-libcrypto development headers for the opt-in Linux handshake implementation.
-Ordinary builds do not need libcrypto. Run from the repository root:
+Use the dependencies in [`PICOTCP_NG.md`](../new_doc/PICOTCP_NG.md).
+The opt-in agent has no libcrypto dependency. Run from the repository root:
 
 ```sh
-lua5.1 build_elua.lua board=sim_picotcp lua_version=lua55 sim_agent=true \
+lua5.1 build_elua.lua board=sim_picotcp lua_version=lua55 agent=true \
   build_mode=build_dir_linearized build_dir=.build-sim-agent \
   output_dir=.build-sim-agent romfs_dir=tests/picotcp_romfs
 python3 python/test_broker.py
@@ -22,6 +45,8 @@ unshare -Urmn sh -ec '
   ip tuntap add dev elua0 mode tap
   ip addr add 192.168.254.1/30 dev elua0
   ip link set elua0 up
+  python3 python/test_start_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
+  python3 python/test_agent_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
   python3 python/test_sim_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
 '
 ```
@@ -49,7 +74,12 @@ Start the simulator in a directory with a disposable `sdcard.img`. At the eLua
 console, enter `agent key TOKEN`, `agent configure 192.168.254.1 8765`, then
 `agent connect`. The token is not included in agent status or shell history;
 the console itself echoes input, so protect terminal access and transcripts.
-`agent disconnect` disables retries. From a host terminal:
+`agent disconnect` disables retries immediately. An online agent sends a normal
+WebSocket Close (1000), stops processing requests, and waits up to two seconds
+for the peer before releasing its socket. After unexpected disconnects it
+retries at 1, 2, 4, 8, then 16 seconds; a successful upgrade resets the delay.
+`test_agent_tap.py` checks the device handshake, shell responsiveness, Ping,
+both Close paths, and reconnection over TAP. From a host terminal:
 
 ```sh
 python3 -m elua_host status
@@ -64,6 +94,33 @@ agent listener binds the address specified by `--agent-bind`. Do not expose
 this plaintext PoC on an untrusted network. The key authenticates the **device
 to the broker**; the WebSocket accept digest does not authenticate the broker.
 
+## Bonfire Arty milestone test (explicit hardware action)
+
+The simulator uses Linux `getrandom`. The Arty has no documented hardware RNG:
+provision `agent seed HEX64` over a trusted serial console once per boot before
+connecting. Use a fresh, independent 32-byte value from a host CSPRNG (e.g.
+Python `secrets.token_hex(32)`). **Never reuse the seed or use the bearer key
+as the seed.** It remains in RAM, separate from the key sent in the handshake.
+The device uses a monotonically increasing ChaCha20 block counter for nonces
+and masks; disconnect/reconnect does not rewind it. Without a seed it refuses
+to connect. This is not transport encryption; use an isolated trusted LAN.
+
+For a milestone check, run the following from the repository root with the
+board connected and `pyserial` available. Substitute the host's LAN address:
+
+```sh
+python3 python/test_arty_agent.py --host 192.168.26.61
+```
+
+This opens `/dev/ttyUSB1`, runs the canonical Arty build/reset/RAM-and-run
+workflow with `ELUA_AGENT=true`, and waits for the eLua prompt. It provisions
+ephemeral credentials, verifies status via the broker while the serial shell
+remains usable, drops the connection to check reconnect, then disconnects.
+Success marker: `ARTY_TEST_PASS`. No SD files or flash images are written.
+For manual setup use `ELUA_AGENT=true ./build_reset_load_bonfire_arty_work.sh`,
+then the same broker and shell commands as above with the host's LAN address.
+Existing `sim_agent=true` builds remain supported on the simulator.
+
 ## Implemented protocol slice and limits
 
 - One active device; one operation at a time. Offline returns HTTP 503;
@@ -77,10 +134,15 @@ to the broker**; the WebSocket accept digest does not authenticate the broker.
   write record returns the next `offset`; `fs.write.end` closes the file before
   returning success. The binary header is network-order `u32 id, u8 kind=1, u32 offset`.
 - Initial path profile: ASCII `/mmc` (read/write) and `/rom` (read-only), max
-  121 characters. Directory listings must fit one response; oversized lists
-  return an error, never a silently truncated result.
+  121 characters. The broker requests `fs.list` with a page `size` and follows
+  `next` offsets with `fs.list.next` on the same request ID. The agent keeps one
+  directory cursor, closes it at EOF or disconnect, and keeps each reply under
+  the frame limit. HTTP and CLI clients still receive one `entries` list. With
+  old firmware, large directories still return 413: reload the new firmware
+  and restart the broker to enable paging.
 - Writes **create or truncate immediately**, not atomically. An aborted upload
   closes the device file and can leave a partial or empty file. Do not overwrite
   valuable files. A transport failure never reports transfer success.
 - Not implemented in this slice: remaining filesystem RPCs, persistent remote
-  Lua, profiles, Arty entropy/handshake backend and board validation.
+  Lua and CLI profiles. The file round trip is tested on simulator FAT; the
+  hardware tunnel test does not write the board's SD card.

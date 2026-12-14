@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Run the bundled host tools without installation or PYTHONPATH setup."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'python'))
+from elua_host.__main__ import main
+
+main()
