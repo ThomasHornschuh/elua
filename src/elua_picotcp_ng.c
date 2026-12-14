@@ -2,6 +2,9 @@
 #ifdef ELUA_PICOTCP_NG
 
 #include "elua_net.h"
+#ifdef ELUA_AGENT_SIM
+#include "elua_agent.h"
+#endif
 #include "elua_picotcp_device.h"
 #include "pico_ipv4.h"
 #include "pico_socket.h"
@@ -282,6 +285,9 @@ void elua_pico_tick(void)
 #endif
     ++tick_semaphore;
     pico_stack_tick(pico_stack);
+#ifdef ELUA_AGENT_SIM
+    elua_agent_tick();
+#endif
     --tick_semaphore;
   }
 }

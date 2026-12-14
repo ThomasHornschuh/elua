@@ -132,6 +132,7 @@ end
 
 builder:add_option( 'target', 'build "regular" float lua, 32 bit integer-only "lualong" or 64-bit integer only lua "lualonglong"', 'lua', { 'lua', 'lualong', 'lualonglong' } )
 builder:add_option( 'lua_version', 'select Lua runtime included in the firmware image', 'lua51', { 'lua51', 'lua55' } )
+builder:add_option( 'sim_agent', 'enable the experimental file agent on a PicoTCP simulator', false )
 builder:add_option( 'allocator', 'select memory allocator', 'auto', { 'newlib', 'multiple', 'simple', 'auto' } )
 builder:add_option( 'libc', 'select C library for no-network Bonfire Arty profiles (auto probes the selected compiler)', 'auto', { 'auto', 'newlib', 'picolibc' } )
 builder:add_option( 'board', 'selects board for target (cpu will be inferred)', nil, board_list )

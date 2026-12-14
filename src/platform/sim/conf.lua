@@ -7,6 +7,11 @@ specific_files = sf( "hostif_%s.c platform.c platform_int.c host.c", comp.cpu:lo
 if comp.board:lower() == "sim_picotcp" or
    comp.board:lower() == "sim_picotcp_loopback" then
   specific_files = specific_files .. " picotcp_device.c"
+  if comp.sim_agent then
+    specific_files = specific_files .. " agent.c"
+    addm('ELUA_AGENT_SIM')
+    addlib{ 'crypto' }
+  end
 end
   
 -- Override default optimize settings
