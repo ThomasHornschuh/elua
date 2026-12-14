@@ -923,10 +923,18 @@ LUALIB_API int luaopen_net( lua_State *L )
   luaL_register( L, AUXLIB_NET, net_map );
 #ifdef BUILD_PICOTCP
   luaL_newmetatable( L, NET_META_NAME );
+#if defined(ELUA_LUA55)
   luaL_setfuncs( L, socket_mt_map, 0 );
+#else
+  luaL_register( L, NULL, socket_mt_map );
+#endif
   lua_pop( L, 1 );
   luaL_newmetatable( L, NET_TIMER_META_NAME );
+#if defined(ELUA_LUA55)
   luaL_setfuncs( L, timer_mt_map, 0 );
+#else
+  luaL_register( L, NULL, timer_mt_map );
+#endif
   lua_pop( L, 1 );
 #endif
   init_socket_table(L);
@@ -935,11 +943,16 @@ LUALIB_API int luaopen_net( lua_State *L )
   MOD_REG_INTEGER( L, "SOCK_STREAM", ELUA_NET_SOCK_STREAM );
   MOD_REG_INTEGER( L, "SOCK_DGRAM", ELUA_NET_SOCK_DGRAM );
   MOD_REG_INTEGER( L, "ERR_OK", ELUA_NET_ERR_OK );
+  /* Keep the established Lua names from the Lua 5.1/LTR net map. */
+  MOD_REG_INTEGER( L, "ERR_TIMEOUT", ELUA_NET_ERR_TIMEDOUT );
+  MOD_REG_INTEGER( L, "ERR_WAIT_TIMEDOUT", ELUA_NET_ERR_WAIT_TIMEDOUT );
+  MOD_REG_INTEGER( L, "ERR_INVALID_SOCKET", ELUA_NET_ERR_INVALID_SOCKET );
+  /* Retain the accidentally exposed Lua-5.5 names as aliases. */
   MOD_REG_INTEGER( L, "ERR_TIMEDOUT", ELUA_NET_ERR_TIMEDOUT );
+  MOD_REG_INTEGER( L, "ELUA_NET_ERR_INVALID_SOCKET", ELUA_NET_ERR_INVALID_SOCKET );
   MOD_REG_INTEGER( L, "ERR_CLOSED", ELUA_NET_ERR_CLOSED );
   MOD_REG_INTEGER( L, "ERR_ABORTED", ELUA_NET_ERR_ABORTED );
   MOD_REG_INTEGER( L, "ERR_OVERFLOW", ELUA_NET_ERR_OVERFLOW );
-  MOD_REG_INTEGER( L, "ELUA_NET_ERR_INVALID_SOCKET", ELUA_NET_ERR_INVALID_SOCKET );
   MOD_REG_INTEGER( L, "NO_TIMEOUT", 0 );
   MOD_REG_INTEGER( L, "INF_TIMEOUT", PLATFORM_TIMER_INF_TIMEOUT );
 
