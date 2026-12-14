@@ -13,11 +13,12 @@ class BrokerError(Exception):
 
 
 class Client:
-    def __init__(self, port=8766):
+    def __init__(self, port=8766, timeout=30):
         self.port = port
+        self.timeout = timeout
 
     def _request(self, method, route, path=None, source=None, dest=None):
-        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=30)
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=self.timeout)
         try:
             headers = {} if source is None else {'Content-Length': str(os.fstat(source.fileno()).st_size)}
             target = route if path is None else route + '?' + urlencode({'path': path})

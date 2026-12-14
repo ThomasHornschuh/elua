@@ -38,7 +38,7 @@ def main(sim):
                             status = sp.check_output([CLI, 'status'], timeout=5)
                             assert b'"online": true' in status
                             listing = sp.check_output([CLI, 'list', '/rom'], timeout=5)
-                            assert b'"entries":' in listing
+                            assert listing and b'"entries":' not in listing
                             session.send_signal(signal.SIGINT)
                             assert session.wait(timeout=8) == 0
                         finally:

@@ -15,6 +15,10 @@ ENV = {**os.environ, 'PYTHONPATH': str(HOST)}
 
 
 def cli(*args, check=True):
+    # This fixture asserts the structured API; human-readable output is
+    # covered separately by the launcher tests.
+    if args and args[0] == 'list':
+        args = (*args, '--json')
     p = sp.run([sys.executable, '-m', 'elua_host', *args], env=ENV,
                text=True, capture_output=True, timeout=30)
     if check and p.returncode:

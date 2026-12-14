@@ -6,28 +6,37 @@ Lua 5.5 simulator. The same agent runs on the Bonfire Arty; its tunnel, status,
 reconnect and serial shell have a separate hardware check. The agent uses
 PicoTCP directly, not the Lua callback bridge or shell output.
 
-## Everyday Arty use: two terminals
+## Everyday Arty use: list
 
-With the agent-enabled firmware already running at `eLua#`, close miniterm and
-stop any manually started broker. From the repository root:
+With agent-enabled firmware running at `eLua#`, close miniterm and run:
 
 ```sh
-# Terminal 1; leave running until finished
-./elua-agent start
-
-# Terminal 2, after the launcher prints Connected
-./elua-agent status
 ./elua-agent list /mmc
+# JSON for scripts, or more detailed connection/serial progress:
+./elua-agent list /mmc --json
+./elua-agent list /mmc --verbose
 ```
 
-`start` uses `/dev/ttyUSB1` at 500000 baud (requires pyserial), selects the
-host LAN address from the route to the lab board, and provisions a newly
-generated key and, when needed, a fresh seed. It verifies a real status RPC
-before reporting success. It reserves the serial console for the session;
-Ctrl-C disconnects the board and releases the port. No key copying, environment
-variables, firmware reload or interactive serial terminal are required. If a
-board has no agent firmware yet, load it once as described below. For other
-wiring use `./elua-agent start --serial DEVICE --bind HOST_LAN_IP`.
+The normal output shows file sizes in bytes and marks directories with `<DIR>`
+and a trailing `/`; an empty directory prints no entries. Use `--json` for
+structured output. Startup progress and errors go to stderr; directory results
+stay on stdout.
+The diagnostic output shows operation names, not raw serial data, because the
+board echoes its temporary key and seed to its console.
+
+On the first invocation the CLI starts a broker in the background and uses
+`/dev/ttyUSB1` at 500000 baud to provision temporary credentials and connect
+the board. Subsequent list commands reuse the running broker. The initial
+connection requires pyserial, the serial port, and a route to the board; no
+key copying, terminal session or reset is needed. The background broker owns
+the serial port until it exits; use `./elua-agent stop` to stop an auto-started
+broker. This is a temporary bootstrap mechanism, not a serial-free
+device-discovery solution. For a simulator or other wiring use
+`./elua-agent list /mmc --serial DEVICE --bind HOST_LAN_IP`.
+
+The existing `./elua-agent start` foreground workflow remains available. Do
+not run it while an auto-started broker is using the same API port. The other
+commands do not yet auto-start the broker.
 
 ## Build and reproduce the round trip
 
@@ -39,6 +48,7 @@ lua5.1 build_elua.lua board=sim_picotcp lua_version=lua55 agent=true \
   build_mode=build_dir_linearized build_dir=.build-sim-agent \
   output_dir=.build-sim-agent romfs_dir=tests/picotcp_romfs
 python3 python/test_broker.py
+# Run python/test_autostart_tap.py in its own PID and TAP namespace as below.
 unshare -Urmn sh -ec '
   mount -t sysfs sysfs /sys
   ip link set lo up
@@ -48,6 +58,20 @@ unshare -Urmn sh -ec '
   python3 python/test_start_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
   python3 python/test_agent_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
   python3 python/test_sim_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
+'
+```
+
+The autonomous startup test needs its own PID namespace so that a failed test
+cannot leave a background broker running:
+
+```sh
+unshare -Urmpnf --mount-proc sh -ec '
+  mount -t sysfs sysfs /sys
+  ip link set lo up
+  ip tuntap add dev elua0 mode tap
+  ip addr add 192.168.254.1/30 dev elua0
+  ip link set elua0 up
+  python3 python/test_autostart_tap.py .build-sim-agent/elua_lua_sim_picotcp.elf
 '
 ```
 
