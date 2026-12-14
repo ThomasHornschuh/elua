@@ -17,10 +17,13 @@ With agent-enabled firmware running at `eLua#`, close miniterm and run:
 ./elua-agent list /mmc --verbose
 ```
 
-The normal output shows file sizes in bytes and marks directories with `<DIR>`
-and a trailing `/`; an empty directory prints no entries. Use `--json` for
-structured output. Startup progress and errors go to stderr; directory results
-stay on stdout.
+Remote listings resemble `ls -lh`: sizes use binary K/M/G units and directories
+have a trailing `/`. Permissions (`drwxr-xr-x` / `-rw-r--r--`), link count,
+owner, group and date are **placeholders**, not device metadata; the current
+filesystem protocol does not provide them. Names are printed as-is and may
+contain spaces, so use `--json` rather than splitting columns in scripts.
+An empty directory prints no entries. Startup progress and errors go to stderr;
+directory results stay on stdout.
 The diagnostic output shows operation names, not raw serial data, because the
 board echoes its temporary key and seed to its console.
 
@@ -34,9 +37,43 @@ broker. This is a temporary bootstrap mechanism, not a serial-free
 device-discovery solution. For a simulator or other wiring use
 `./elua-agent list /mmc --serial DEVICE --bind HOST_LAN_IP`.
 
+`get`, `put`, and `shell` use the same automatic startup. File transfer
+examples (paths after `/mmc` are device paths):
+
+```sh
+./elua-agent put ./local.bin /mmc/TEST.BIN
+./elua-agent get /mmc/TEST.BIN ./download.bin
+./elua-agent shell
+```
+
+The interactive shell starts in `/mmc`; `pwd`, `cd`, `list` (or `ls`),
+`get`, `put`, `lcd`, `llist`, `help`, and `exit` are available. `lcd` without
+an argument prints the local directory; `lcd path` changes it. `llist` invokes
+the host's `ls` directly and accepts its options and paths (e.g. `llist -la`),
+without executing shell operators or expanding globs. For example:
+
+```text
+elua:/mmc> cd data
+elua:/mmc/data> list
+elua:/mmc/data> lcd ~/downloads
+elua:/mmc/data> llist
+elua:/mmc/data> put local.bin
+elua:/mmc/data> get local.bin copy.bin
+elua:/mmc/data> cd ..
+elua:/mmc> exit
+```
+
+The remote directory is virtual and is checked through the broker before
+changing it; it does not change the local working directory. Arguments may be
+quoted. Relative remote paths use that directory; local paths use the host's
+current directory. Optional destination names default to the source basename.
+`put` overwrites an existing remote file immediately; `get` replaces an
+existing local file only when the download completes. Exiting the shell leaves
+the broker running; `./elua-agent stop` stops an auto-started broker.
+
 The existing `./elua-agent start` foreground workflow remains available. Do
-not run it while an auto-started broker is using the same API port. The other
-commands do not yet auto-start the broker.
+not run it while an auto-started broker is using the same API port. `status`
+does not auto-start the broker.
 
 ## Build and reproduce the round trip
 

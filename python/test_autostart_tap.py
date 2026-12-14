@@ -18,6 +18,11 @@ def main(sim):
         name = os.ttyname(slave)
         tty.setraw(slave)
         os.close(slave)
+        image = Path(tmp) / 'sdcard.img'
+        with image.open('wb') as f:
+            f.truncate(16 * 1024 * 1024)
+        subprocess.run(['mformat', '-i', image, '::'], check=True)
+        subprocess.run(['mmd', '-i', image, '::/SUB'], check=True)
         device = subprocess.Popen([sim], cwd=tmp, stdin=master, stdout=master, stderr=subprocess.DEVNULL)
         os.close(master)
         try:
@@ -35,8 +40,20 @@ def main(sim):
                     assert 'agent key ' not in result.stderr and 'agent seed ' not in result.stderr
                 else:
                     assert 'starting broker' not in result.stderr
+            source = Path(tmp) / 'input.bin'
+            dest = Path(tmp) / 'output.bin'
+            data = bytes(range(256)) * 9
+            source.write_bytes(data)
+            subprocess.run([str(CLI), 'put', str(source), '/mmc/TEST.BIN'], capture_output=True, timeout=30, check=True)
+            subprocess.run([str(CLI), 'get', '/mmc/TEST.BIN', str(dest)], capture_output=True, timeout=30, check=True)
+            assert dest.read_bytes() == data
+            commands = f'pwd\ncd SUB\npwd\nput {source} SECOND.BIN\nlist\nget SECOND.BIN {dest}\ncd ..\npwd\nexit\n'
+            result = subprocess.run([str(CLI), 'shell'], input=commands, capture_output=True, text=True, timeout=60, check=True)
+            assert 'SECOND.BIN' in result.stdout and '/mmc/SUB' in result.stdout, result.stdout
+            assert 'Error:' not in result.stdout, result.stdout
+            assert dest.read_bytes() == data
             subprocess.run([str(CLI), 'stop'], capture_output=True, timeout=10, check=True)
-            print('PASS: list automatically starts broker, second list reuses it, stop succeeds')
+            print('PASS: autostart, list/get/put, interactive cd/list/get/put, stop')
         finally:
             device.terminate()
             device.wait(timeout=5)
