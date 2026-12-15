@@ -27,17 +27,13 @@ static uint16_t events;
 static uint8_t rx[ELUA_AGENT_WS_MAX_PAYLOAD + 8], tx[sizeof(rx)];
 static size_t received, sent, queued;
 
-/* The embedded PicoTCP archive uses the generic architecture clock. eLua's
- * application translation units do not inherit that archive's GENERIC flag,
- * so PICO_TIME_MS() would select POSIX gettimeofday even on bare metal.
- * Match elua_pico_tick's platform timer instead. */
+/* Use the eLua system timer on every target, including the simulator. The
+ * platform supplies microseconds; converting to uint32 milliseconds keeps
+ * the existing wrap-safe deadline comparisons and matches the embedded
+ * PicoTCP clock. Do not use the PicoTCP POSIX gettimeofday implementation. */
 static uint32_t task_now_ms(void)
 {
-#ifdef ELUA_SIMULATOR
-  return (uint32_t)PICO_TIME_MS();
-#else
   return (uint32_t)(platform_timer_read_sys() / 1000u);
-#endif
 }
 
 /* A reset releases all socket and operation resources. Unexpected failures

@@ -5,7 +5,10 @@ The board profile selects `ELUA_MANAGEMENT_AGENT`. The stack calls
 enter Lua. Only one connection and one filesystem operation are active.
 
 - `task.c`: socket lifecycle, reconnect/backoff, task polling, transmit queue
-  and frame dispatch. It owns the fixed RX/TX buffers.
+  and frame dispatch. It owns the fixed RX/TX buffers and uses
+  `platform_timer_read_sys()` for deadlines on both simulator and hardware.
+  The simulator's platform timer is monotonic. `bash tests/check_agent_task_clock.sh`
+  checks the compiled simulator task after building `sim_picotcp`.
 - `shell.c`: shell command frontend, using the task's configuration interface.
 - `handshake.c`: bounded HTTP WebSocket upgrade request/response; it does not
   own a socket or retain buffers.
