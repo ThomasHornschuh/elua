@@ -71,7 +71,7 @@ async def start(port, serial_device, board, bind, progress=None):
         if b'agent: online' in state:
             raise BrokerError('Board already connected. Stop its current session first.')
         if not re.search(rb'agent: (off|waiting|connecting|handshake|closing)\b', state):
-            raise BrokerError('No management agent in this firmware. Load it once with ELUA_AGENT=true ./build_reset_load_bonfire_arty_work.sh')
+            raise BrokerError('No management agent in this firmware. Load the bonfire_arty_work firmware with ./build_reset_load_bonfire_arty_work.sh')
         # Recover an orphaned retry after a previous broker exited. Do not
         # provision secrets until the board has positively identified itself.
         try:

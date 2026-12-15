@@ -49,7 +49,7 @@ async def test(host, port):
             with tempfile.NamedTemporaryFile(prefix='elua-arty-build-', suffix='.log', delete=False) as log:
                 print(f'Build/reset/RAM-load log: {log.name}', flush=True)
                 subprocess.run([ROOT/'build_reset_load_bonfire_arty_work.sh'], cwd=ROOT,
-                               env={**os.environ, 'ELUA_AGENT':'true'}, stdout=log,
+                               env=os.environ.copy(), stdout=log,
                                stderr=subprocess.STDOUT, timeout=180, check=True)
             await asyncio.to_thread(until, uart, b'eLua#', 20)
             print('ARTY_TEST_BEGIN: serial eLua prompt after RAM load', flush=True)

@@ -6,6 +6,7 @@ import pty
 import subprocess
 import sys
 import tempfile
+import time
 import tty
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,8 +53,27 @@ def main(sim):
             assert 'SECOND.BIN' in result.stdout and '/mmc/SUB' in result.stdout, result.stdout
             assert 'Error:' not in result.stdout, result.stdout
             assert dest.read_bytes() == data
-            subprocess.run([str(CLI), 'stop'], capture_output=True, timeout=10, check=True)
-            print('PASS: autostart, list/get/put, interactive cd/list/get/put, stop')
+            # Simulate a board-side disconnect while the managed broker still
+            # owns the virtual serial device. The next CLI command must recover
+            # its own broker rather than report an unrelated port conflict.
+            fd = os.open(name, os.O_WRONLY | os.O_NOCTTY)
+            try:
+                os.write(fd, b'agent disconnect\r')
+            finally:
+                os.close(fd)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                status = subprocess.run([str(CLI), 'status'], capture_output=True, text=True, timeout=5)
+                if 'agent_offline' in status.stderr:
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError('managed broker did not become offline')
+            recovered = subprocess.run(command, capture_output=True, text=True, timeout=60, check=True)
+            assert 'reconnecting board via the existing managed session' in recovered.stderr
+            assert '"entries"' not in recovered.stdout and recovered.stdout
+            subprocess.run([str(CLI), 'stop'], capture_output=True, timeout=15, check=True)
+            print('PASS: autostart, file shell, managed offline broker recovery, stop')
         finally:
             device.terminate()
             device.wait(timeout=5)

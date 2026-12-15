@@ -40,7 +40,9 @@ return {
     -- exposes only simple filenames below /mmc/tftp.
     dhcp = true,
     dns = true,
-    tftp = true
+    tftp = true,
+    -- Management agent uses the board's PicoTCP stack and shell.
+    agent = true
   },
   config = {
     vtmr = { num = 4, freq = 50 },

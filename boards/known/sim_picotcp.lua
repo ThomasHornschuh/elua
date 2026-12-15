@@ -10,6 +10,7 @@ return {
     term = { lines = 25, cols = 80 },
     linenoise = { shell_lines = 20, lua_lines = 50 },
     mmcfs = { spi = 0, cs_port = 0, cs_pin = 0 },
+    agent = true,
     tcpip = {
       stack = "picotcp",
       loopback = true,

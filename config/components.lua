@@ -331,6 +331,8 @@ function init()
   components.dhcp = { macro = 'BUILD_DHCPC', needs = 'tcpip' }
   -- TFTP Server
   components.tftp = { macro = 'BUILD_TFTP', needs = 'tcpip' }
+  -- Outbound management agent: selected by the board, not the build command.
+  components.agent = { macro = 'ELUA_MANAGEMENT_AGENT', needs = { 'tcpip', 'shell' } }
   -- ROMFS
   components.romfs = { macro = 'BUILD_ROMFS' }
   -- WOFS

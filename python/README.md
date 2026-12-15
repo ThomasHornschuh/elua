@@ -78,10 +78,10 @@ does not auto-start the broker.
 ## Build and reproduce the round trip
 
 Use the dependencies in [`PICOTCP_NG.md`](../new_doc/PICOTCP_NG.md).
-The opt-in agent has no libcrypto dependency. Run from the repository root:
+The agent is enabled in the PicoTCP board profiles and has no libcrypto dependency. Run from the repository root:
 
 ```sh
-lua5.1 build_elua.lua board=sim_picotcp lua_version=lua55 agent=true \
+lua5.1 build_elua.lua board=sim_picotcp lua_version=lua55 \
   build_mode=build_dir_linearized build_dir=.build-sim-agent \
   output_dir=.build-sim-agent romfs_dir=tests/picotcp_romfs
 python3 python/test_broker.py
@@ -174,13 +174,14 @@ python3 python/test_arty_agent.py --host 192.168.26.61
 ```
 
 This opens `/dev/ttyUSB1`, runs the canonical Arty build/reset/RAM-and-run
-workflow with `ELUA_AGENT=true`, and waits for the eLua prompt. It provisions
+workflow, and waits for the eLua prompt. It provisions
 ephemeral credentials, verifies status via the broker while the serial shell
 remains usable, drops the connection to check reconnect, then disconnects.
 Success marker: `ARTY_TEST_PASS`. No SD files or flash images are written.
-For manual setup use `ELUA_AGENT=true ./build_reset_load_bonfire_arty_work.sh`,
-then the same broker and shell commands as above with the host's LAN address.
-Existing `sim_agent=true` builds remain supported on the simulator.
+For manual setup use `./build_reset_load_bonfire_arty_work.sh`, then the same
+broker and shell commands as above with the host's LAN address. The
+`bonfire_arty_work`, `sim_picotcp`, and `sim_picotcp_loopback` board profiles
+select the agent in their `components` table; no build option is required.
 
 ## Implemented protocol slice and limits
 

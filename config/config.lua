@@ -25,6 +25,11 @@ local glconf, glen
 local function generate_components( data, plconf )
   local compdata = data.components or {}
 
+  -- The agent currently relies on the direct PicoTCP callback interface.
+  if compdata.agent and (not compdata.tcpip or compdata.tcpip.stack ~= 'picotcp') then
+    return nil, "the agent component requires tcpip.stack = 'picotcp'"
+  end
+
   -- Prerequisites: check for keys that might be needed in components, but might not be there
   -- At the moment, we need to definer either BUILD_CON_GENERIC or BUILD_CON_TCP (but not both)
   if compdata.sercon and compdata.tcpipcon then

@@ -12,16 +12,54 @@ from pathlib import Path
 from .client import BrokerError, Client
 
 
-def _online(port):
+def _status(port):
+    """Distinguish a disconnected or busy broker from an absent listener."""
     try:
-        return Client(port, timeout=2).status().get('online') is True
-    except BrokerError:
-        return False
+        return 'online' if Client(port, timeout=2).status().get('online') is True else 'offline'
+    except BrokerError as exc:
+        message = str(exc)
+        if message.startswith('503: agent_offline'):
+            return 'offline'
+        if message.startswith('409: busy'):
+            return 'busy'
+        return 'unreachable'
+
+
+def _managed_pid(runtime, port):
+    """Only signal a same-user autostart process matching the PID file."""
+    fd = os.open(runtime / f'{port}.pid', os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd) as f:
+        pid = int(f.read(32))
+    proc = Path('/proc') / str(pid)
+    args = (proc / 'cmdline').read_bytes().split(b'\0')
+    if (proc.stat().st_uid != os.getuid() or len(args) < 4 or
+        args[1:4] != [b'-m', b'elua_host.autostart', str(port).encode()]):
+        raise BrokerError('Refusing to stop an unrelated process.')
+    return pid
+
+
+def _stop_managed(runtime, port):
+    pid = _managed_pid(runtime, port)
+    os.kill(pid, signal.SIGINT)
+    # The daemon owns the serial port until its asynchronous disconnect and
+    # cleanup complete. Do not start a replacement while it still holds it.
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            if not (Path('/proc') / str(pid) / 'cmdline').read_bytes():
+                break  # exited (possibly awaiting reaping)
+        except FileNotFoundError:
+            break
+        time.sleep(.1)
+    else:
+        raise BrokerError('Previous broker is still shutting down; try again.')
+    (runtime / f'{port}.pid').unlink(missing_ok=True)
 
 
 def ensure_running(port, serial_device, board, bind, verbose=False):
     """Start one broker per user/port; do not put credentials in argv or env."""
-    if _online(port):
+    state = _status(port)
+    if state == 'online':
         return
     print('elua: starting broker and initializing board...', file=sys.stderr, flush=True)
     runtime = Path(tempfile.gettempdir()) / f'elua-agent-{os.getuid()}'
@@ -41,8 +79,17 @@ def ensure_running(port, serial_device, board, bind, verbose=False):
                     if time.monotonic() >= deadline:
                         raise BrokerError('Another broker start is still in progress; try again.')
                     time.sleep(.1)
-            if _online(port):
+            state = _status(port)
+            if state == 'online':
                 return
+            if state == 'busy':
+                raise BrokerError('Broker is busy with another operation; try again shortly.')
+            if state == 'offline':
+                try:
+                    print('elua: reconnecting board via the existing managed session...', file=sys.stderr, flush=True)
+                    _stop_managed(runtime, port)
+                except (OSError, ValueError) as exc:
+                    raise BrokerError('An existing broker is offline and is not managed by this CLI; stop it before retrying.') from exc
             command = [sys.executable, '-m', 'elua_host.autostart', str(port), serial_device, board, bind or '', '1' if verbose else '0']
             env = os.environ.copy()
             package_root = str(Path(__file__).resolve().parent.parent)
@@ -100,17 +147,7 @@ def stop(port):
         fd = os.open(runtime / f'{port}.lock', os.O_RDWR | os.O_NOFOLLOW)
         with os.fdopen(fd, 'r') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            pidpath = runtime / f'{port}.pid'
-            fd = os.open(pidpath, os.O_RDONLY | os.O_NOFOLLOW)
-            with os.fdopen(fd) as f:
-                pid = int(f.read(32))
-            proc = Path('/proc') / str(pid)
-            args = (proc / 'cmdline').read_bytes().split(b'\0')
-            if (proc.stat().st_uid != os.getuid() or len(args) < 4 or
-                args[1:4] != [b'-m', b'elua_host.autostart', str(port).encode()]):
-                raise BrokerError('Refusing to stop an unrelated process.')
-            os.kill(pid, signal.SIGINT)
-            pidpath.unlink()
+            _stop_managed(runtime, port)
     except (OSError, ValueError) as exc:
         raise BrokerError('No matching auto-started broker is running.') from exc
 

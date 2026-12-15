@@ -158,7 +158,7 @@ the unprivileged build do not invoke this helper or require TAP privileges.
 The check establishes local TCP/IP connectivity only. It does not validate
 Internet access, DHCP, DNS, hardware Ethernet, or Bonfire interoperability.
 
-For the opt-in `sim_agent=true` WebSocket agent, Python broker/CLI, and the
+For the board-configured WebSocket agent, Python broker/CLI, and the
 end-to-end FAT file transfer test over this TAP, see the
 [host tools and simulator instructions](../python/README.md).
 

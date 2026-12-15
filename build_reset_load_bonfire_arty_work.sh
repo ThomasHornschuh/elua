@@ -35,7 +35,7 @@ test -f "boards/known/${BOARD}.lua" || {
 }
 
 printf '%s\n' "==> Incremental build: ${BOARD}"
-lua5.1 build_elua.lua board="$BOARD" lua_version=lua55 libc=auto debug=true agent="${ELUA_AGENT:-false}"
+lua5.1 build_elua.lua board="$BOARD" lua_version=lua55 libc=auto debug=true
 
 test -f "$ELF" || {
   printf 'Expected ELF was not produced: %s\n' "$ELF" >&2
