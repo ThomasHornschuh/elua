@@ -206,7 +206,7 @@ static const SHELL_COMMAND shell_commands[] =
 #ifdef BUILD_LWIP
   { "ping", shell_ping },
   { "net", shell_net },
-#ifdef ELUA_PLATFORM_BONFIRE
+#ifdef ELUA_LWIP_TFTP
   { "tftp", shell_tftp },
 #endif
 #endif

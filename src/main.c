@@ -13,6 +13,9 @@
 #include "term.h"
 #include "platform_conf.h"
 #include "elua_rfs.h"
+#ifdef BUILD_LWIP
+#include "elua_lwip.h"
+#endif
 #ifdef ELUA_SIMULATOR
 #include "hostif.h"
 extern void platform_ll_init( void );
@@ -113,7 +116,6 @@ int main( void )
   nffs_init();
 
  #ifdef BUILD_LWIP
-    #include "elua_lwip.h"
 
     if( elua_lwip_init() != 0 )
     {

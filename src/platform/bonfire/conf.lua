@@ -21,6 +21,11 @@ if comp.cpu:lower()=="bonfire_arty_10" then
   -- needed when the board configuration selects an IP stack.
   specific_files = specific_files .. " xil_spi.c"
   if comp.lwip then
+    comp.lwip_dhcp = true
+    comp.lwip_tftp = true
+    addm("BUILD_ELUA_ETH=1")
+    addm("ELUA_ETH_RX_SLOTS=8")
+    addm("ELUA_ETH_IRQ_BUDGET=2")
     specific_files = specific_files .. " xil_etherlite.c"
   end
 elseif comp.cpu:lower()=="bonfire_basic_soc_10" then

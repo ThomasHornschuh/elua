@@ -38,6 +38,35 @@ and [arch/cc.h](../inc/lwip_port/arch/cc.h). When changing the port options
 or compiler, use separate fresh build directories for each profile so all
 translation units agree on lwIP structure layouts.
 
+## Source boundaries
+
+| Area | Responsibility |
+| --- | --- |
+| [Lua binding](../src/modules/net_lwip.c) | Validate arguments, manage userdata and convert C results to Lua values. |
+| [Socket interface](../inc/elua_lwip.h) | Opaque handles, IPv4 endpoints, timeouts, byte counts and [shared status codes](../inc/elua_net_types.h). |
+| [Socket implementation](../src/elua_lwip.c) | Own PCBs, callbacks, pending connections, receive buffers, flow control and DNS requests. |
+| [Network interface](../src/elua_lwip_netif.c) | Initialize lwIP, service timers, poll interfaces and move Ethernet frames. |
+| [Ethernet layer](../src/elua_eth.c) | Provide borrowed frames and optional interrupt-driven buffering. |
+| Platform drivers | Own TAP descriptors or access the EtherLite ping/pong buffers directly. |
+
+The network interface uses `BUILD_ELUA_ETH` and `LWIP_DHCP`.
+The simulator derives Ethernet support from the TAP setting. The Bonfire
+platform selects Ethernet, DHCP and TFTP during build configuration.
+The target include path supplies `lwip_platform.h` for platform randomness.
+
+### ALTCP and TLS
+
+`LWIP_ALTCP=1` enables lwIP's Application Layered TCP API. Both outgoing
+connections and listeners use `altcp_new(NULL)`, which selects the built-in
+plain TCP allocator. The application uses the same socket API as before.
+**These connections are unencrypted.**
+
+A future TLS adapter would supply a different allocator and own the TLS
+configuration. It would also require a TLS backend, certificate and peer
+identity verification, secure entropy and tests for handshake and shutdown
+errors. Budget additional ALTCP wrappers and TLS buffers for each layered
+connection. Enabling ALTCP alone supplies none of those TLS policies.
+
 ## Execution model
 
 ```text
@@ -57,15 +86,15 @@ Lua net functions        Shell ping / TFTP       Console wait
 ```
 
 `NO_SYS=1`, `SYS_LIGHTWEIGHT_PROT=0`, `LWIP_SOCKET=0` and `LWIP_NETCONN=0`
-select cooperative operation. The Lua socket API wraps raw TCP and UDP
-protocol control blocks (PCBs). `LWIP_RAW=1` also enables the raw IP PCB
+select cooperative operation. The socket layer uses ALTCP for streams and
+the raw UDP API for datagrams. `LWIP_RAW=1` also enables the raw IP PCB
 used by ping. There is no network thread.
 
 1. [Startup](../src/main.c) calls `elua_lwip_init()` before autorun and
    the shell. `lwip_init()` creates the loopback interface. The port makes
    it the default until it attaches Ethernet. Failure to initialize a
    required interface prevents normal shell startup.
-2. [The port](../src/elua_lwip.c) installs the Ethernet callbacks with
+2. [The port](../src/elua_lwip_netif.c) installs the Ethernet callbacks with
    `netif_add`, selects Ethernet as default and marks it up. Arty starts DHCP
    asynchronously. A pending lease leaves loopback usable.
 3. Each poll handles at most 16 Ethernet frames, then loopback and due
@@ -97,7 +126,16 @@ EtherLite driver's rounded final word read. Only the original frame length
 is transmitted. The platform send function returns void, so a successful
 handoff does not guarantee delivery.
 
-**Receive.** Polling reads from TAP or dequeues an Arty frame. The adapter
+**Receive.** The [Ethernet API](../inc/elua_eth.h) allows one outstanding
+frame at a time. `elua_eth_rx_acquire()` reads into a single aligned buffer
+on TAP or borrows the oldest occupied ring slot on Arty. The caller must
+call `elua_eth_rx_release()` even if pbuf allocation fails. Release follows
+`pbuf_take()` immediately, before invoking the stack. On Arty this leaves
+two payload copies, from the MAC to the ring and from the ring to the pbuf.
+Zero-copy would require supporting multiple outstanding frames and
+out-of-order releases.
+
+The adapter
 accepts lengths from 14 through 1518 bytes, allocates a `PBUF_POOL` chain
 and copies the frame into it. Successful input transfers ownership to lwIP.
 The adapter releases the chain on copy or input error. A failed allocation
@@ -129,8 +167,10 @@ The tested Debian toolchain uses Picolibc. The MAC is fixed in the driver.
 Assign distinct MACs before using multiple boards on one LAN.
 
 The [external interrupt handler](../src/platform/bonfire/platform_int.c)
-acknowledges the interrupt and dispatches `INT_ETHERNET_RECV`. Its C
-handler `rx_irq` drains up to two hardware buffers. The IRQ publishes a
+acknowledges the interrupt and dispatches `INT_ETHERNET_RECV`. The generic
+Ethernet layer registers `rx_irq` during initialization. Bonfire selects
+`ELUA_ETH_RX_SLOTS=8` and `ELUA_ETH_IRQ_BUDGET=2` to drain at most two
+hardware buffers per interrupt. The IRQ publishes a
 completed slot by moving the head index. The poller advances the tail only
 after copying the frame. One slot stays unused to distinguish full from
 empty, so the eight-slot ring holds seven frames. Full queues and invalid
@@ -145,28 +185,28 @@ link flag reflects driver initialization rather than a physical PHY reading.
 
 ## Socket lifetime and memory
 
-[The binding](../src/modules/net_lwip.c) keeps raw callbacks independent
-of a Lua state. A Lua userdata points to a slot in a static table. An
+The socket layer keeps callbacks independent of a Lua state. A Lua userdata points to a slot in a static table. An
 incoming TCP connection occupies a slot before Lua accepts it. The listener
 owns pending slots until `net.accept` hands one to a Lua handle.
 
 - TCP receive callbacks append pbufs. Reads release the consumed prefix
-  and call `tcp_recved` for those bytes while the PCB exists. FIN records
+  and call `altcp_recved` for those bytes while the PCB exists. FIN records
   a closed state. The error callback clears the PCB pointer because lwIP
   has already freed it. Queued bytes can still be read.
 - TCP writes use `TCP_WRITE_FLAG_COPY`. The send loop polls for space and
-  calls `tcp_output`. On timeout Lua receives the accepted byte count.
+  calls `altcp_output`. On timeout Lua receives the accepted byte count.
 - UDP retains one datagram and its source per slot. Additional arrivals
   are discarded until Lua consumes it. Sending uses a temporary RAM pbuf.
 - Close and garbage collection share the release path. It frees pending
   clients and RX data, removes UDP PCBs and detaches TCP callbacks before
-  closing. If `tcp_close` fails, the port aborts the connection.
+  closing. If `altcp_close` fails, the port aborts the connection.
 - A Lua DNS timeout leaves the resolver context alive until completion.
   Shell ping has a separate persistent lookup context.
 
 | Resource | Configured limit |
 | --- | ---: |
 | Lua socket slots including listeners and pending clients | 24 |
+| ALTCP wrappers (plain TCP) | 24 |
 | Pending clients per listener | 4 |
 | TCP PCBs / TCP segments | 16 / 64 |
 | UDP PCBs shared with services | 10 |

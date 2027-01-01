@@ -6,25 +6,13 @@
 #include "platform_conf.h"
 #include "lauxlib.h"
 #include "platform.h"
-#include <stdint.h>
+#include "elua_net_types.h"
 
 // eLua network typedefs
 //typedef s16 elua_net_size;
 typedef size_t elua_net_size;
 typedef int elua_net_socket_t;
 
-// eLua net error codes
-enum
-{
-  ELUA_NET_ERR_OK = 0,
-  ELUA_NET_ERR_TIMEDOUT,
-  ELUA_NET_ERR_CLOSED,
-  ELUA_NET_ERR_ABORTED,
-  ELUA_NET_ERR_OVERFLOW,
-  ELUA_NET_ERR_LIMIT_EXCEEDED, // New TH
-  ELUA_NET_ERR_WAIT_TIMEDOUT, // New TH
-  ELUA_NET_ERR_INVALID_SOCKET
-};
 
 enum 
 {
@@ -37,20 +25,8 @@ enum
 
 
 
-// eLua IP address type
-typedef union
-{
-  u32     ipaddr;
-  u8      ipbytes[ 4 ];
-  u16     ipwords[ 2 ];
-} elua_net_ip;
-
 // eLua services ports
 #define ELUA_NET_TELNET_PORT          23
-
-// Different constants
-#define ELUA_NET_SOCK_STREAM          0
-#define ELUA_NET_SOCK_DGRAM           1
 
 // 'no lastchar' for read to char (recv)
 #define ELUA_NET_NO_LASTCHAR          ( -1 )

@@ -1,145 +1,521 @@
+// Cooperative IPv4 socket implementation. No callback enters Lua.
 #include "platform_conf.h"
 #ifdef BUILD_LWIP
+
 #include "elua_lwip.h"
-#include "lwip/dns.h"
-#include "lwip/etharp.h"
-#include "lwip/init.h"
-#include "lwip/timeouts.h"
-#include "netif/ethernet.h"
 #include "platform.h"
+#include "lwip/altcp.h"
+#include "lwip/dns.h"
+#include "lwip/udp.h"
 #include <string.h>
 
-u32_t sys_now(void) {
-  static timer_data_type prev;
-  static uint64_t us;
-  timer_data_type now = platform_timer_read_sys();
-  us += now >= prev ? now - prev : PLATFORM_TIMER_SYS_MAX - prev + 1 + now;
-  prev = now;
-  return us / 1000;
-}
+#define SOCKET_COUNT 24
+#define ACCEPT_DEPTH 4
 
-#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
-#ifdef ELUA_PLATFORM_BONFIRE
-#include "elua_int.h"
-#include "lwip/dhcp.h"
-// One producer in the EtherLite IRQ, one consumer in poll context.
-#define RING_SIZE 8
-static struct {
-  u32 len;
-  uint32_t data[381];
-} rx[RING_SIZE];
-static volatile unsigned head, tail;
-static volatile unsigned drops;
+// Pending accepts own a slot before Lua obtains a handle.
+struct elua_lwip_socket
+{
+  struct altcp_pcb *tcp;
+  struct udp_pcb *udp;
+  EluaSocket *pending[ACCEPT_DEPTH];
+  int used;
+  int listening;
+  int connected;
+  int error;
+  unsigned count;
+  struct pbuf *rx;
+  ip_addr_t peer;
+  u16_t port;
+};
 
-static void rx_irq(elua_int_resnum unused) {
-  for (int i = 0; i < 2; ++i) {
-    unsigned next = (head + 1) % RING_SIZE;
-    u32 len = platform_eth_get_packet_nb(rx[head].data, sizeof rx[head].data);
-    if (!len)
-      break;
-    if (next == tail || len > 1518 || len < 14) {
-      ++drops;
-      continue;
+static EluaSocket slots[SOCKET_COUNT];
+
+static EluaSocket *allocate_socket(void)
+{
+  for (int i = 0; i < SOCKET_COUNT; i++)
+  {
+    if (!slots[i].used)
+    {
+      slots[i] = (EluaSocket){.used = 1};
+      return &slots[i];
     }
-    rx[head].len = len;
-    __asm__ volatile("" ::: "memory");
-    head = next;
   }
+  return NULL;
 }
-static u32 dequeue(void *dest) {
-  if (tail == head)
-    return 0;
-  __asm__ volatile("" ::: "memory");
-  u32 len = rx[tail].len;
-  memcpy(dest, rx[tail].data, len);
-  __asm__ volatile("" ::: "memory");
-  tail = (tail + 1) % RING_SIZE;
-  return len;
-}
-#endif
-static struct netif eth;
-static err_t transmit(struct netif *n, struct pbuf *p) {
-  static uint32_t frame[381];
-  if (p->tot_len > 1518 ||
-      pbuf_copy_partial(p, frame, p->tot_len, 0) != p->tot_len)
-    return ERR_BUF;
-  platform_eth_send_packet(frame, p->tot_len);
-  return ERR_OK;
-}
-static err_t attach(struct netif *n) {
-  const u8 *mac = platform_eth_init();
-  if (!mac)
-    return ERR_IF;
-  memcpy(n->hwaddr, mac, 6);
-  n->hwaddr_len = 6;
-  n->mtu = 1500;
-  n->name[0] = 'e';
-  n->name[1] = 'n';
-  n->output = etharp_output;
-  n->linkoutput = transmit;
-  n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_ETHERNET;
-  return ERR_OK;
-}
-static void receive_frames(void) {
-  static uint32_t frame[381];
-  for (int i = 0; i < 16; i++) {
-#ifdef ELUA_PLATFORM_BONFIRE
-    u32 len = dequeue(frame);
-#else
-    u32 len = platform_eth_get_packet_nb(frame, sizeof frame);
-#endif
-    if (!len)
-      break;
-    if (len < 14 || len > 1518)
-      continue;
-    struct pbuf *p = pbuf_alloc(PBUF_RAW, len, PBUF_POOL);
-    if (p &&
-        (pbuf_take(p, frame, len) != ERR_OK || eth.input(p, &eth) != ERR_OK))
-      pbuf_free(p);
-  }
-}
-#endif
 
-static int ready, busy;
-void elua_lwip_poll(void) {
-  if (!ready || busy)
+void elua_lwip_close(EluaSocket *socket)
+{
+  if (!socket)
+  {
     return;
-  busy = 1;
-#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
-  receive_frames();
-#endif
-  netif_poll_all();
-  sys_check_timeouts();
-  busy = 0;
+  }
+
+  // Pending connections still belong to this listener.
+  while (socket->count)
+  {
+    elua_lwip_close(socket->pending[--socket->count]);
+  }
+  if (socket->rx)
+  {
+    pbuf_free(socket->rx);
+  }
+
+  if (socket->udp)
+  {
+    udp_remove(socket->udp);
+  }
+  if (socket->tcp)
+  {
+    struct altcp_pcb *pcb = socket->tcp;
+    // Detach callbacks before releasing a slot that another socket may reuse.
+    altcp_arg(pcb, NULL);
+    if (socket->listening)
+    {
+      altcp_accept(pcb, NULL);
+    }
+    else
+    {
+      altcp_recv(pcb, NULL);
+      altcp_err(pcb, NULL);
+    }
+    if (altcp_close(pcb) != ERR_OK)
+    {
+      altcp_abort(pcb);
+    }
+  }
+  *socket = (EluaSocket){0};
 }
 
-int elua_lwip_init(void) {
-  lwip_init();
-  if (!netif_list)
-    return -1;
-  netif_set_default(netif_list);
-#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
-  ip4_addr_t ip, mask, gw, dns;
-#define CONFIG_IP(dst, k) IP4_ADDR(&dst, k##0, k##1, k##2, k##3)
-  CONFIG_IP(ip, ELUA_CONF_IPADDR);
-  CONFIG_IP(mask, ELUA_CONF_NETMASK);
-  CONFIG_IP(gw, ELUA_CONF_DEFGW);
-  CONFIG_IP(dns, ELUA_CONF_DNS);
-  if (!netif_add(&eth, &ip, &mask, &gw, NULL, attach, ethernet_input))
-    return -1;
-  netif_set_default(&eth);
-  netif_set_up(&eth);
-  netif_set_link_up(&eth);
-#ifdef ELUA_PLATFORM_BONFIRE
-  elua_int_set_c_handler(INT_ETHERNET_RECV, rx_irq);
-  platform_cpu_set_interrupt(INT_ETHERNET_RECV, 0, PLATFORM_CPU_ENABLE);
-  if (dhcp_start(&eth) != ERR_OK)
-    return -1;
-#else
-  dns_setserver(0, &dns);
-#endif
-#endif
-  ready = 1;
-  return 0;
+// lwIP has already destroyed the PCB.
+static void on_tcp_error(void *arg, err_t status)
+{
+  EluaSocket *socket = arg;
+  socket->tcp = NULL;
+  socket->error = ELUA_NET_ERR_ABORTED;
+}
+
+static err_t on_receive(void *arg, struct altcp_pcb *pcb, struct pbuf *packet, err_t status)
+{
+  EluaSocket *socket = arg;
+  if (!packet)
+  {
+    socket->error = ELUA_NET_ERR_CLOSED;
+  }
+  else if (socket->rx)
+  {
+    pbuf_cat(socket->rx, packet);
+  }
+  else
+  {
+    socket->rx = packet;
+  }
+  return ERR_OK;
+}
+
+static void attach_tcp(EluaSocket *socket, struct altcp_pcb *pcb)
+{
+  socket->tcp = pcb;
+  altcp_arg(pcb, socket);
+  altcp_err(pcb, on_tcp_error);
+  altcp_recv(pcb, on_receive);
+}
+
+static err_t on_connect(void *arg, struct altcp_pcb *pcb, err_t status)
+{
+  ((EluaSocket *)arg)->connected = 1;
+  return ERR_OK;
+}
+
+static err_t on_accept(void *arg, struct altcp_pcb *pcb, err_t status)
+{
+  EluaSocket *listener = arg;
+  if (!pcb || status != ERR_OK || listener->count == ACCEPT_DEPTH)
+  {
+    return ERR_MEM;
+  }
+  EluaSocket *socket = allocate_socket();
+  if (!socket)
+  {
+    return ERR_MEM;
+  }
+  attach_tcp(socket, pcb);
+  socket->connected = 1;
+  socket->peer = *altcp_get_ip(pcb, 0);
+  listener->pending[listener->count++] = socket;
+  return ERR_OK;
+}
+
+static void on_datagram(void *arg, struct udp_pcb *pcb, struct pbuf *packet,
+                        const ip_addr_t *ip, u16_t port)
+{
+  EluaSocket *socket = arg;
+  if (socket->rx)
+  {
+    pbuf_free(packet);
+    return;
+  }
+  socket->rx = packet;
+  socket->peer = *ip;
+  socket->port = port;
+}
+
+typedef struct
+{
+  timer_data_type start, limit;
+} Deadline;
+
+static int expired(Deadline d)
+{
+  timer_data_type now = platform_timer_read_sys();
+  timer_data_type elapsed =
+      now >= d.start ? now - d.start : PLATFORM_TIMER_SYS_MAX - d.start + 1 + now;
+  return d.limit != PLATFORM_TIMER_INF_TIMEOUT && elapsed >= d.limit;
+}
+
+// TCP and UDP creation. A NULL allocator selects plain TCP in ALTCP.
+EluaSocket *elua_lwip_open(int type)
+{
+  EluaSocket *socket = allocate_socket();
+  if (!socket)
+  {
+    return NULL;
+  }
+
+  if (type == ELUA_NET_SOCK_DGRAM)
+  {
+    socket->udp = udp_new();
+    if (socket->udp)
+    {
+      udp_recv(socket->udp, on_datagram, socket);
+      return socket;
+    }
+  }
+  else if (type == ELUA_NET_SOCK_STREAM)
+  {
+    struct altcp_pcb *pcb = altcp_new(NULL);
+    if (pcb)
+    {
+      attach_tcp(socket, pcb);
+      return socket;
+    }
+  }
+
+  elua_lwip_close(socket);
+  return NULL;
+}
+
+EluaSocket *elua_lwip_listen(uint16_t port)
+{
+  EluaSocket *listener = allocate_socket();
+  if (!listener)
+  {
+    return NULL;
+  }
+
+  struct altcp_pcb *pcb = altcp_new(NULL);
+  if (pcb && altcp_bind(pcb, IP_ADDR_ANY, port) == ERR_OK)
+  {
+    listener->tcp = altcp_listen(pcb);
+  }
+
+  if (!listener->tcp)
+  {
+    if (pcb)
+    {
+      altcp_close(pcb);
+    }
+    elua_lwip_close(listener);
+    return NULL;
+  }
+
+  listener->listening = 1;
+  altcp_arg(listener->tcp, listener);
+  altcp_accept(listener->tcp, on_accept);
+  return listener;
+}
+
+int elua_lwip_accept(EluaSocket *listener, uint64_t timeout, EluaSocket **client,
+                     uint32_t *peer)
+{
+  *client = NULL;
+  *peer = 0;
+  if (!listener || !listener->listening)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  Deadline wait = {platform_timer_read_sys(), timeout};
+  do
+  {
+    elua_lwip_poll();
+    if (listener->count)
+    {
+      break;
+    }
+  } while (!expired(wait));
+
+  if (!listener->count)
+  {
+    return ELUA_NET_ERR_TIMEDOUT;
+  }
+
+  *client = listener->pending[0];
+  *peer = (*client)->peer.addr;
+  listener->count--;
+  memmove(listener->pending, listener->pending + 1, listener->count * sizeof(EluaSocket *));
+  return ELUA_NET_ERR_OK;
+}
+
+int elua_lwip_bind(EluaSocket *socket, uint16_t port)
+{
+  if (!socket || !socket->udp)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+  return udp_bind(socket->udp, IP_ADDR_ANY, port) == ERR_OK ? ELUA_NET_ERR_OK
+                                                            : ELUA_NET_ERR_LIMIT_EXCEEDED;
+}
+
+int elua_lwip_connect(EluaSocket *socket, EluaEndpoint peer, uint64_t timeout)
+{
+  if (!socket || socket->listening || socket->error || socket->connected)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  ip_addr_t address = {.addr = peer.ip};
+  if (socket->udp)
+  {
+    return udp_connect(socket->udp, &address, peer.port) == ERR_OK ? ELUA_NET_ERR_OK
+                                                                   : ELUA_NET_ERR_ABORTED;
+  }
+
+  Deadline wait = {platform_timer_read_sys(), timeout};
+  if (altcp_connect(socket->tcp, &address, peer.port, on_connect) != ERR_OK)
+  {
+    return ELUA_NET_ERR_ABORTED;
+  }
+
+  do
+  {
+    elua_lwip_poll();
+    if (socket->connected || socket->error)
+    {
+      return socket->error;
+    }
+  } while (!expired(wait));
+
+  // Abort runs the error callback, which invalidates the PCB.
+  altcp_abort(socket->tcp);
+  return ELUA_NET_ERR_TIMEDOUT;
+}
+
+// Sending: UDP transfers one datagram, TCP can report a partial write.
+static int send_datagram(EluaSocket *socket, const void *data, size_t length,
+                         const EluaEndpoint *peer)
+{
+  if (length > 65507)
+  {
+    return ELUA_NET_ERR_LIMIT_EXCEEDED;
+  }
+  struct pbuf *packet = pbuf_alloc(PBUF_TRANSPORT, length, PBUF_RAM);
+  if (!packet)
+  {
+    return ELUA_NET_ERR_LIMIT_EXCEEDED;
+  }
+
+  err_t status = pbuf_take(packet, data, length);
+  if (status == ERR_OK)
+  {
+    if (peer)
+    {
+      ip_addr_t address = {.addr = peer->ip};
+      status = udp_sendto(socket->udp, packet, &address, peer->port);
+    }
+    else
+    {
+      status = udp_send(socket->udp, packet);
+    }
+  }
+
+  pbuf_free(packet);
+  return status == ERR_OK ? ELUA_NET_ERR_OK : ELUA_NET_ERR_ABORTED;
+}
+
+int elua_lwip_send(EluaSocket *socket, const void *data, size_t length,
+                   const EluaEndpoint *peer, uint64_t timeout, size_t *sent)
+{
+  *sent = 0;
+  if (!socket || socket->listening)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  if (socket->udp)
+  {
+    int status = send_datagram(socket, data, length, peer);
+    if (status == ELUA_NET_ERR_OK)
+    {
+      *sent = length;
+    }
+    return status;
+  }
+
+  if (peer || !socket->connected)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  const char *bytes = data;
+  Deadline wait = {platform_timer_read_sys(), timeout};
+  while (*sent < length)
+  {
+    elua_lwip_poll();
+    if (socket->error)
+    {
+      return socket->error;
+    }
+
+    size_t chunk = altcp_sndbuf(socket->tcp);
+    if (chunk > length - *sent)
+    {
+      chunk = length - *sent;
+    }
+    if (chunk)
+    {
+      err_t status = altcp_write(socket->tcp, bytes + *sent, chunk, TCP_WRITE_FLAG_COPY);
+      if (status == ERR_OK)
+      {
+        *sent += chunk;
+      }
+      else if (status != ERR_MEM)
+      {
+        return ELUA_NET_ERR_ABORTED;
+      }
+    }
+
+    // ERR_MEM is transient. Flush outstanding data before retrying.
+    altcp_output(socket->tcp);
+    if (*sent < length && expired(wait))
+    {
+      return ELUA_NET_ERR_TIMEDOUT;
+    }
+  }
+  return ELUA_NET_ERR_OK;
+}
+
+// Receiving: wait for data before asking the caller to allocate a buffer.
+int elua_lwip_wait_rx(EluaSocket *socket, int datagram_only, uint64_t timeout,
+                      uint16_t *available)
+{
+  if (!socket || socket->listening)
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+  if (!socket->udp && (datagram_only || !socket->connected))
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  Deadline wait = {platform_timer_read_sys(), timeout};
+  do
+  {
+    elua_lwip_poll();
+    if (socket->rx || socket->error)
+    {
+      break;
+    }
+  } while (!expired(wait));
+
+  // Deliver buffered data before reporting a peer FIN or reset.
+  if (!socket->rx)
+  {
+    return socket->error ? socket->error : ELUA_NET_ERR_TIMEDOUT;
+  }
+
+  *available = socket->rx->tot_len;
+  return ELUA_NET_ERR_OK;
+}
+
+int elua_lwip_recv(EluaSocket *socket, void *data, uint16_t capacity, EluaEndpoint *peer,
+                   uint16_t *received)
+{
+  if (!socket || !socket->rx || (peer && !socket->udp))
+  {
+    return ELUA_NET_ERR_INVALID_SOCKET;
+  }
+
+  uint16_t available = socket->rx->tot_len;
+  uint16_t count = available < capacity ? available : capacity;
+  *received = pbuf_copy_partial(socket->rx, data, count, 0);
+
+  if (socket->udp)
+  {
+    if (peer)
+    {
+      *peer = (EluaEndpoint){socket->peer.addr, socket->port};
+    }
+    pbuf_free(socket->rx);
+    socket->rx = NULL;
+    return count < available ? ELUA_NET_ERR_OVERFLOW : ELUA_NET_ERR_OK;
+  }
+
+  // Reopen the receive window only for bytes consumed by the application.
+  socket->rx = pbuf_free_header(socket->rx, *received);
+  if (socket->tcp)
+  {
+    altcp_recved(socket->tcp, *received);
+  }
+  return ELUA_NET_ERR_OK;
+}
+
+uint32_t elua_lwip_local_ip(void)
+{
+  return netif_default->ip_addr.addr;
+}
+
+// A timed out lookup keeps its context until lwIP completes it.
+static int resolving;
+static ip_addr_t answer;
+
+static void resolved(const char *name, const ip_addr_t *ip, void *arg)
+{
+  answer.addr = ip ? ip->addr : 0;
+  resolving = 0;
+}
+
+int elua_lwip_lookup(const char *name, uint64_t timeout, uint32_t *address)
+{
+  Deadline wait = {platform_timer_read_sys(), timeout};
+  if (resolving)
+  {
+    return ELUA_NET_ERR_LIMIT_EXCEEDED;
+  }
+
+  err_t status = dns_gethostbyname(name, &answer, resolved, NULL);
+  if (status == ERR_INPROGRESS)
+  {
+    resolving = 1;
+  }
+  else if (status != ERR_OK)
+  {
+    return ELUA_NET_ERR_ABORTED;
+  }
+
+  while (resolving)
+  {
+    elua_lwip_poll();
+    if (resolving && expired(wait))
+    {
+      return ELUA_NET_ERR_TIMEDOUT;
+    }
+  }
+
+  if (!answer.addr)
+  {
+    return ELUA_NET_ERR_ABORTED;
+  }
+  *address = answer.addr;
+  return ELUA_NET_ERR_OK;
 }
 #endif

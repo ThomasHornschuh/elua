@@ -1,6 +1,5 @@
 #include "platform_conf.h"
-#if defined(BUILD_LWIP) && defined(ELUA_PLATFORM_BONFIRE) &&                   \
-    defined(BUILD_SHELL)
+#if defined(BUILD_LWIP) && defined(ELUA_LWIP_TFTP) && defined(BUILD_SHELL)
 #include "elua_stdio.h"
 #include "lwip/apps/tftp_server.h"
 #include "lwip/dhcp.h"

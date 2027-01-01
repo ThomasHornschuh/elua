@@ -70,7 +70,7 @@ The management agent is disabled. See [Bonfire Arty](BONFIRE_ARTY_HARDWARE.md) f
 
 The port uses NO_SYS, IPv4 and fixed pools. The 24 socket slots include pending
 accepts (four per listener). UDP keeps one unread datagram per socket and
-drops later arrivals while occupied. The stack has 16 active TCP PCBs,
+drops later arrivals while occupied. The stack has 16 active TCP PCBs, 24 plain ALTCP wrappers,
 10 UDP PCBs shared with DNS, 64 TCP segments, 48 pool buffers and 64 KiB
 of heap. TIME_WAIT and internal services can reduce available capacity.
 
@@ -79,9 +79,9 @@ network profiles). These are static sizes, not runtime peaks or RV32 estimates.
 
 | Profile | text | data | bss |
 | --- | ---: | ---: | ---: |
-| sim | 426297 | 1772 | 2176 |
-| sim_lwip_loopback | 524286 | 1800 | 109920 |
-| sim_lwip | 533635 | 1844 | 113144 |
+| sim | 432409 | 1772 | 2176 |
+| sim_lwip_loopback | 549935 | 1816 | 112384 |
+| sim_lwip | 559389 | 1860 | 115608 |
 
 ## Interactive TAP shell
 

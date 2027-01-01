@@ -35,7 +35,7 @@ SHELL_HELP( ver );
 #ifdef BUILD_LWIP
 SHELL_HELP( ping );
 SHELL_HELP( net );
-#ifdef ELUA_PLATFORM_BONFIRE
+#ifdef ELUA_LWIP_TFTP
 SHELL_HELP( tftp );
 #endif
 #endif
@@ -73,7 +73,7 @@ static const SHELL_HELP_DATA shell_help_data[] =
 #ifdef BUILD_LWIP
   SHELL_INFO( ping ),
   SHELL_INFO( net ),
-#ifdef ELUA_PLATFORM_BONFIRE
+#ifdef ELUA_LWIP_TFTP
   SHELL_INFO( tftp ),
 #endif
 #endif

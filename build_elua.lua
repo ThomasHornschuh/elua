@@ -424,7 +424,6 @@ if bdata.ipstack=="uip" then
 elseif bdata.ipstack=="lwip" then
   assert(comp.lua_version == "lua55" and (platform == "sim" or platform == "bonfire"), "lwIP requires sim or bonfire and lua_version=lua55")
   comp.lwip=true
-  source_files=source_files .. " " .. dofile("config/lwip.lua")
 end
 addi{ { 'inc', 'inc/newlib',  'inc/remotefs', 'src/platform', lua_source_dir, 'src/lua' }, { module_source_dir, 'src/modules', 'src/platform/' .. platform, 'src/platform/' .. platform .. '/cpus' }, "src/uip", "src/fatfs", "inc/niffs" }
 -- eLua's Lua-5.1 ROM tables expose Lua VM internals.  Lua 5.5 uses the
@@ -446,6 +445,10 @@ extras_files = ''
 
 -- We get platform-specific data by executing the platform script
 dofile( sf( "src/platform/%s/conf.lua", platform ) )
+
+if comp.lwip then
+  source_files = source_files .. " " .. dofile("config/lwip.lua")
+end
 
 -- Read the extra configuration if needed. This can set
 -- the extra files to compile in the 'extras_files' variable.

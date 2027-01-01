@@ -50,6 +50,9 @@ local out=''
  elseif stack=="lwip" then
    out=out .. gen.print_define("BUILD_LWIP")
    generated.BUILD_LWIP=true
+   if data.ELUA_LWIP_TAP.value == 1 then
+     out = out .. gen.print_define("BUILD_ELUA_ETH", 1)
+   end
  end
 
  out = out ..
