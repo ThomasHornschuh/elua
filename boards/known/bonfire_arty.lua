@@ -11,16 +11,6 @@ return {
     linenoise = { shell_lines=20, lua_lines=20, autosave_file='"/mmc/autosave.lua"' },
     cints=true,
     luaints=true,
-    tcpip = { 
-      stack="picotcp",
-      buffered=true,
-      buffers=32,
-      ip = "192.168.26.200", netmask = "255.255.255.0", 
-      gw = "192.168.26.2", dns = "192.168.26.2"
-    },
-    dns=true,
-    dhcp=true,
-    tftp=true,
     mmcfs= { spi=0, codepage=850, 
              use_utf8_api=false, tiny=false, use_locking=true,
              files=32, lfn_length=255 },
@@ -37,7 +27,7 @@ return {
     }
   },
   modules = {
-    generic = { 'pd', 'all_lua', 'term','uart','tmr','elua',"cpu","bit","pack","spi","pio","net"}, 
+    generic = { 'pd', 'all_lua', 'term','uart','tmr','elua',"cpu","bit","pack","spi","pio"},
     platform = { 'riscv','gdbserver' }
   },
 

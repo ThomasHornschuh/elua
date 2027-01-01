@@ -47,35 +47,18 @@ local out=''
  if stack=="uip" then
     out= out .. gen.print_define('BUILD_UIP')
     generated.BUILD_UIP=true 
-    if data.PICOTCP_BUFFERED.value then
-      print("Warning: buffered parameter ignored for UIP stack")
-    end  
- elseif stack=="picotcp" then
-   out= out .. gen.print_define('BUILD_PICOTCP') ..
-                gen.print_define('ELUA_PICOTCP_NG')
-              
-   generated.BUILD_PICOTCP=true 
-   if data.PICOTCP_BUFFERED.value==1 then 
-      out = out .. gen.print_define('PICOTCP_BUFFERED') ..
-                   gen.simple_gen('PIOCTCP_NUMBUFFERS',data,generated)
-                  
-      generated.PICOTCP_BUFFERED=true
-   end  
- end 
+ elseif stack=="lwip" then
+   out=out .. gen.print_define("BUILD_LWIP")
+   generated.BUILD_LWIP=true
+ end
 
  out = out ..
-      gen.simple_gen('ELUA_PICOTCP_ETHERNET',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_LOOPBACK',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_LOOPBACK_IP',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_LOOPBACK_NETMASK',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_TAP',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_TAP_NAME',data,generated)..
-      gen.simple_gen('ELUA_PICOTCP_LOG',data,generated)..
+      gen.simple_gen('ELUA_LWIP_TAP',data,generated)..
+      gen.simple_gen('ELUA_LWIP_TAP_NAME',data,generated)..
       gen.simple_gen('ELUA_CONF_IPADDR',data,generated)..
       gen.simple_gen('ELUA_CONF_NETMASK',data,generated)..
       gen.simple_gen('ELUA_CONF_DEFGW',data,generated)..
       gen.simple_gen('ELUA_CONF_DNS',data,generated)..
-      gen.simple_gen('PICOTCP_DHCP_TIMEOUT',data,generated)..
       gen.simple_gen('ELUA_CONF_HOSTNAME',data,generated)
      
  return out 
@@ -135,7 +118,7 @@ local shell_cmd_map = {
   help = "shell_help", lua = "shell_lua", recv = "shell_recv", ver = "shell_ver",
   exit = "NULL", ls = "shell_ls", dir = "shell_ls", cat = "shell_cat",
   type = "shell_cat", cp = "shell_cp", wofmt = "shell_wofmt", mkdir = "shell_mkdir",
-  rm = "shell_adv_rm", mv = "shell_adv_mv",edit="shell_edit",tftp = "shell_tftp"
+  rm = "shell_adv_rm", mv = "shell_adv_mv",edit="shell_edit"
 }
 
 local function shell_gen( eldesc, data, generated )
@@ -288,22 +271,14 @@ function init()
     macro = 'BUILD_TCPIP',
     gen=tcpip_gen,
     attrs = {
-      stack=at.choice_attr('ELUA_CONF_IP_STACK',{'uip','picotcp'},'uip'),
-      buffered=at.bool_attr('PICOTCP_BUFFERED',false),
-      buffers=at.int_attr('PIOCTCP_NUMBUFFERS',4,32,8),
-      ethernet = at.make_optional(at.bool_attr('ELUA_PICOTCP_ETHERNET',false)),
-      loopback = at.make_optional(at.bool_attr('ELUA_PICOTCP_LOOPBACK',false)),
-      loopback_ip = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_IP')),
-      loopback_netmask = at.make_optional(at.ip_attr('ELUA_PICOTCP_LOOPBACK_NETMASK')),
-      tap = at.make_optional(at.bool_attr('ELUA_PICOTCP_TAP',false)),
-      tap_name = at.make_optional(at.string_attr('ELUA_PICOTCP_TAP_NAME',15)),
-      log = at.make_optional(at.bool_attr('ELUA_PICOTCP_LOG',false)),
+      stack=at.choice_attr('ELUA_CONF_IP_STACK',{'uip','lwip'},'uip'),
+      tap = at.make_optional(at.bool_attr('ELUA_LWIP_TAP',false)),
+      tap_name = at.make_optional(at.string_attr('ELUA_LWIP_TAP_NAME',15)),
       ip = at.ip_attr( 'ELUA_CONF_IPADDR' ),
       netmask = at.ip_attr( 'ELUA_CONF_NETMASK' ),
       gw = at.ip_attr( 'ELUA_CONF_DEFGW' ),
       dns = at.ip_attr( 'ELUA_CONF_DNS' ),
       hostname = at.string_attr('ELUA_CONF_HOSTNAME',32,'"elua.local"'),
-      dchp_timeout=at.int_attr('PICOTCP_DHCP_TIMEOUT',1000,60000,5000) -- Timeout in milliseconds
     }
   }
   -- Serial multiplexer
@@ -329,8 +304,6 @@ function init()
   components.dns = { macro = 'BUILD_DNS', needs = 'tcpip' }
   -- DHCP client
   components.dhcp = { macro = 'BUILD_DHCPC', needs = 'tcpip' }
-  -- TFTP Server
-  components.tftp = { macro = 'BUILD_TFTP', needs = 'tcpip' }
   -- Outbound management agent: selected by the board, not the build command.
   components.agent = { macro = 'ELUA_MANAGEMENT_AGENT', needs = { 'tcpip', 'shell' } }
   -- ROMFS

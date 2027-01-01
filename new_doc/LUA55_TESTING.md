@@ -110,13 +110,9 @@ there is no real-time callback-latency or exact delivery-count guarantee.
 The automated simulator regression runner does not currently test timer match
 interrupt delivery.
 
-## Optional PicoTCP-NG TAP profile
+## Optional lwIP profiles
 
-The default `board=sim` build and regression runner remain network-free. For
-the opt-in native Linux profile, pinned source build, TAP setup and cleanup,
-GPL distribution warning, supported API surface, and privileged TCP test, see
-[PicoTCP-NG on the Linux simulator](PICOTCP_NG.md). Building the opt-in profile
-does not create or attach to a TAP interface.
+See [lwIP simulator tests](LWIP.md) for loopback and private TAP testing.
 
 ## GitHub Actions
 

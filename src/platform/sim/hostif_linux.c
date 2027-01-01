@@ -14,8 +14,8 @@
 #include "hostif.h"
 #include "platform_conf.h"
 #include "common.h"
-#ifdef ELUA_PICOTCP_NG
-#include "elua_picotcp.h"
+#ifdef BUILD_LWIP
+#include "elua_lwip.h"
 #endif
 
 #define EOF (-1)
@@ -117,7 +117,7 @@ void hostif_putstr(const char *c)
 
 int hostif_getch()
 {
-#ifdef ELUA_PICOTCP_NG
+#ifdef BUILD_LWIP
   for( ;; )
   {
     fd_set fds;
@@ -137,11 +137,11 @@ int hostif_getch()
       return EOF;
     }
     if( result == 0 )
-      elua_pico_tick();
+      elua_lwip_poll();
     else if( errno != EINTR )
       return EOF;
     else
-      elua_pico_tick();
+      elua_lwip_poll();
   }
 #else
  	unsigned char ch = 0;

@@ -1,7 +1,6 @@
 -- Lua 5.5 work configuration for the Bonfire Arty board.
 --
--- This profile is the Bonfire Arty PicoTCP-NG development profile.  It enables
--- EtherLite Ethernet and the independent internal loopback device.
+-- Networking disabled pending the EtherLite lwIP port.
 
 return {
   cpu = 'BONFIRE_ARTY_10',
@@ -21,28 +20,6 @@ return {
     romfs = true,
     editor = true,
     xmodem = true,
-    tcpip = {
-      stack = "picotcp",
-      buffered = true,
-      buffers = 16,
-      ethernet = true,
-      loopback = true,
-      loopback_ip = "127.0.0.1",
-      loopback_netmask = "255.0.0.0",
-      -- TAP is a simulator-only device and is never selected for Bonfire.
-      tap = false,
-      log = true,
-      -- DHCP starts from the unspecified address and installs the lease,
-      -- default route, and DHCP-provided DNS server on the EtherLite device.
-      ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0"
-    },
-    -- Enable PicoTCP-NG DHCP/DNS and the shell TFTP server.  The server
-    -- exposes only simple filenames below /mmc/tftp.
-    dhcp = true,
-    dns = true,
-    tftp = true,
-    -- Management agent uses the board's PicoTCP stack and shell.
-    agent = true
   },
   config = {
     vtmr = { num = 4, freq = 50 },
@@ -54,7 +31,7 @@ return {
   },
   modules = {
     -- Match sim's Lua/eLua modules and retain the Arty serial API.
-    generic = { 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart', 'net' },
+    generic = { 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart' },
     platform = { 'riscv', 'gdbserver' }
   },
   macros = {

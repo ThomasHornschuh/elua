@@ -112,10 +112,10 @@ int main( void )
   // Register NIFFS
   nffs_init();
 
- #ifdef BUILD_PICOTCP
-    #include "elua_net.h"
+ #ifdef BUILD_LWIP
+    #include "elua_lwip.h"
 
-    if( elua_pico_init() != 0 )
+    if( elua_lwip_init() != 0 )
     {
 #ifdef ELUA_SIMULATOR
       hostif_exit( 1 );
@@ -156,9 +156,6 @@ int main( void )
 #endif // #ifdef ELUA_BOOT_RPC
 
 #ifdef ELUA_SIMULATOR
-#ifdef BUILD_PICOTCP
-  elua_pico_shutdown();
-#endif
   hostif_exit(0);
   return 0;
 #else

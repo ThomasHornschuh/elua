@@ -20,7 +20,7 @@ if comp.cpu:lower()=="bonfire_arty_10" then
   -- The SPI core is needed for MMC/SD.  The Ethernet Lite driver is only
   -- needed when the board configuration selects an IP stack.
   specific_files = specific_files .. " xil_spi.c"
-  if board ~= "bonfire_arty_minimal" then
+  if comp.lwip then
     specific_files = specific_files .. " xil_etherlite.c"
   end
 elseif comp.cpu:lower()=="bonfire_basic_soc_10" then

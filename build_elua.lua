@@ -267,7 +267,7 @@ else
   end
 end
 
-local libc_supported = comp.board:lower() == 'bonfire_arty_minimal' or
+local libc_supported = comp.board:lower() == "bonfire_arty" or comp.board:lower() == 'bonfire_arty_minimal' or
                        comp.board:lower() == 'bonfire_arty_work'
 if not libc_supported and builder:is_user_option( 'libc' ) then
   print( utils.col_red( "[CONFIG] The 'libc' option is currently supported only by Bonfire Arty profiles." ) )
@@ -389,15 +389,14 @@ if platform == 'sim' then addm( { "ELUA_SIMULATOR", "ELUA_SIM_" .. cnorm( comp.c
 
 -- Lua source files and include path.  Exactly one runtime is compiled into a
 -- firmware image.  The host Lua that runs this build script is unrelated.
-exclude_patterns = { "^src/platform", "^src/uip", "^src/serial", "^src/luarpc_desktop_serial.c", "^src/linenoise_posix.c", "^src/lua/", "^src/lua55/", "^src/modules/" }
+exclude_patterns = { "^src/agent/", "^src/platform", "^src/uip", "^src/serial", "^src/luarpc_desktop_serial.c", "^src/linenoise_posix.c", "^src/lua/", "^src/lua55/", "^src/modules/" }
 local without_network = comp.board == 'bonfire_arty_minimal'
 local source_files = utils.get_files( "src", function( fname )
   fname = fname:gsub( "\\", "/" )
   local include = fname:find( ".*%.c$" )
   if include then
     utils.foreach( exclude_patterns, function( k, v ) if fname:match( v ) then include = false end end )
-    if without_network and ( fname == 'src/elua_picotcp_ng.c' or
-                             fname == 'src/elua_uip.c' ) then
+    if without_network and fname == "src/elua_uip.c" then
       include = false
     end
   end
@@ -422,10 +421,10 @@ if comp.lua_version == 'lua55' then addm( 'ELUA_LUA55' ) end
  uip_files = ''
 if bdata.ipstack=="uip" then 
   uip_files = " " .. utils.prepend_path( "uip_arp.c uip.c uiplib.c dhcpc.c psock.c resolv.c uip-neighbor.c", "src/uip" )
-elseif bdata.ipstack=="picotcp" then
-  comp.picotcp_loopback = bdata.picotcp.loopback
-  comp.picotcp_log = bdata.picotcp.log
-  dofile('config/picotcp.lua')  
+elseif bdata.ipstack=="lwip" then
+  assert(comp.lua_version == "lua55" and platform == "sim", "lwIP requires sim and lua_version=lua55")
+  comp.lwip=true
+  source_files=source_files .. " " .. dofile("config/lwip.lua")
 end
 addi{ { 'inc', 'inc/newlib',  'inc/remotefs', 'src/platform', lua_source_dir, 'src/lua' }, { module_source_dir, 'src/modules', 'src/platform/' .. platform, 'src/platform/' .. platform .. '/cpus' }, "src/uip", "src/fatfs", "inc/niffs" }
 -- eLua's Lua-5.1 ROM tables expose Lua VM internals.  Lua 5.5 uses the

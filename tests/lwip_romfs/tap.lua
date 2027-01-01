@@ -1,0 +1,16 @@
+local peer=net.packip("192.168.254.1")
+local t=tmr.SYS_TIMER
+local wait=2000000
+assert(net.lookup("peer.test",t,wait)==peer)
+assert(not net.lookup("missing.test",t,wait))
+local c=assert(net.socket(net.SOCK_STREAM))
+assert(net.connect(c,peer,8080,t,wait)==0)
+assert(net.send(c,"hello")==5)
+assert(net.recv(c,10,t,wait)=="world")
+local _,err=net.recv(c,10,t,wait)
+assert(err==net.ERR_ABORTED)
+local u=assert(net.socket(net.SOCK_DGRAM))
+assert(net.connect(u,peer,8080)==0)
+assert(net.send(u,"ping")==4)
+assert(net.recv(u,4,t,wait)=="pong")
+print("LWIP_TAP_PASS")

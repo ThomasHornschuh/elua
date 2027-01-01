@@ -17,8 +17,7 @@ eLua board or module has been validated with Lua 5.5.
   Lua 5.5 test selection, including an interactive FAT SD-card image.
 * The Bonfire Arty profiles select Newlib or Picolibc through
   `libc=auto|newlib|picolibc` after their RISC-V compiler is known. Spike keeps
-  its existing Picolibc configuration. `bonfire_arty_work` is the PicoTCP-NG
-  development profile; physical Ethernet follows its loopback-only stage.
+  its existing Picolibc configuration. Bonfire networking awaits the EtherLite port.
 
 ## Non-negotiable design decisions
 
@@ -90,7 +89,7 @@ for the `pd` example and the required porting checklist.
 | `src/modules/` | Shared eLua C modules.  Whether a module is visible at runtime still depends on board configuration. |
 | `boards/known/sim.lua` | Primary host regression configuration. |
 | `boards/known/bonfire_arty_minimal.lua` | Minimal, no-network Bonfire Arty Lua 5.5-oriented profile. |
-| `boards/known/bonfire_arty_work.lua` | Bonfire Arty PicoTCP-NG development profile with loopback and the `sim` Lua/eLua module set plus UART. |
+| `boards/known/bonfire_arty_work.lua` | Development profile with UART. Networking temporarily disabled. |
 | `src/platform/riscv32spike/conf.lua` | Spike/Picolibc RISC-V compiler and linker settings. |
 | `src/platform/bonfire/conf.lua` | Bonfire build settings, including no-network Arty C-library paths. |
 | `tests/run_lua55_sim_tests.sh` | Isolated automated simulator regression runner. |
@@ -181,13 +180,7 @@ startup/linker configuration for both supported C libraries.
 
 ### Bonfire Arty work profile
 
-`bonfire_arty_work` is the Lua 5.5 PicoTCP-NG development profile. It keeps
-the minimal profile's serial console, MMC/SD FatFS, timers, terminal, and GDB
-stub configuration, and additionally selects `cpu`, Lua interrupt support, and
-`net`. It starts with PicoTCP-NG internal loopback at `127.0.0.1/8`; it does
-not include Linux TAP code or physical Ethernet yet. Its RV32 PicoTCP-NG
-archive includes DHCP, DNS, and TFTP support for later EtherLite/TFTP work,
-but those services are not configured or validated at this stage.
+Both Arty development profiles omit networking during [lwIP simulator validation](LWIP.md).
 
 Build it with the normal RISC-V C-library selection:
 

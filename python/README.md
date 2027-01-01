@@ -1,3 +1,5 @@
+> Historical agent instructions. The management agent is disabled pending a separate lwIP port. See [current simulator networking](../new_doc/LWIP.md).
+
 # Single-device eLua management agent
 
 `elua_host` is a standard-library Python 3.11+ broker and CLI. This slice implements
@@ -77,7 +79,7 @@ does not auto-start the broker.
 
 ## Build and reproduce the round trip
 
-Use the dependencies in [`PICOTCP_NG.md`](../new_doc/PICOTCP_NG.md).
+Use the dependencies in [`LWIP.md`](../new_doc/LWIP.md).
 The agent is enabled in the PicoTCP board profiles and has no libcrypto dependency. Run from the repository root:
 
 ```sh

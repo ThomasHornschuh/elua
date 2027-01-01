@@ -25,9 +25,8 @@ local glconf, glen
 local function generate_components( data, plconf )
   local compdata = data.components or {}
 
-  -- The agent currently relies on the direct PicoTCP callback interface.
-  if compdata.agent and (not compdata.tcpip or compdata.tcpip.stack ~= 'picotcp') then
-    return nil, "the agent component requires tcpip.stack = 'picotcp'"
+  if compdata.agent then
+    return nil, "management agent disabled pending lwIP port"
   end
 
   -- Prerequisites: check for keys that might be needed in components, but might not be there
@@ -321,10 +320,6 @@ function compile_board( fname, boardname )
   return {
     header = header, cpu = desc.cpu, multi_alloc = multi_alloc, build = desc.build,
     ipstack = ipstack,
-    picotcp = {
-      loopback = glconf.ELUA_PICOTCP_LOOPBACK and glconf.ELUA_PICOTCP_LOOPBACK.value or 0,
-      log = glconf.ELUA_PICOTCP_LOG and glconf.ELUA_PICOTCP_LOG.value or 0
-    }
   }
 end
 

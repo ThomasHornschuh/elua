@@ -831,7 +831,11 @@ static int editorOpen(char *filename) {
     char *line = NULL;
     size_t linecap = 0;
     ssize_t linelen;
+#ifdef ELUA_PICOLIBC
+    while((linelen = getline(&line,&linecap,fp)) != -1) {
+#else
     while((linelen = __getline(&line,&linecap,fp)) != -1) {
+#endif
         if (linelen && (line[linelen-1] == '\n' || line[linelen-1] == '\r'))
             line[--linelen] = '\0';
         editorInsertRow(E.numrows,line,linelen);

@@ -5,7 +5,7 @@
 # when the command exits.
 set -Eeuo pipefail
 
-# Must match ELUA_PICOTCP_TAP_NAME in boards/known/sim_picotcp.lua.
+# Must match ELUA_LWIP_TAP_NAME in boards/known/sim_lwip.lua.
 tap_name=elua0
 
 fail() {

@@ -175,7 +175,7 @@ static int int_tmr_match_get_flag( elua_int_resnum resnum, int clear)
 }
 
 
-#ifdef BUILD_PICOTCP
+#ifdef BUILD_LWIP
 static int int_ethernet_recv_set_status( elua_int_resnum resnum, int state )
 {
 int old_state = read_csr(mie) & MIP_MEIP?1:0;
@@ -215,7 +215,7 @@ const elua_int_descriptor elua_int_table[ INT_ELUA_LAST ] =
   ,
   { int_uart_rx_fifo_set_status, int_rx_fifo_get_status, int_uart_rx_fifo_get_flag }
 #endif
-#ifdef BUILD_PICOTCP
+#ifdef BUILD_LWIP
    ,
    {int_ethernet_recv_set_status, int_ethernet_recv_get_status, int_ethernet_recv_get_flag }
 #endif

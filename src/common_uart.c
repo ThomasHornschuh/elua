@@ -278,9 +278,9 @@ static int cmn_recv_helper( unsigned id, timer_data_type timeout )
   return -1;
 }
 
-#ifdef BUILD_PICOTCP
+#ifdef BUILD_LWIP
 
-#include "elua_net.h"
+#include "elua_lwip.h"
 
 int platform_uart_recv( unsigned id, unsigned timer_id, timer_data_type timeout )
 {
@@ -301,7 +301,7 @@ int platform_uart_recv( unsigned id, unsigned timer_id, timer_data_type timeout 
 
       if( timeout != PLATFORM_TIMER_INF_TIMEOUT && platform_timer_get_diff_crt( timer_id, tmr_start ) >= timeout )
         break;
-      elua_pico_tick();
+      elua_lwip_poll();
     }
     return res;
   }

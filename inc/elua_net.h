@@ -11,11 +11,7 @@
 // eLua network typedefs
 //typedef s16 elua_net_size;
 typedef size_t elua_net_size;
-#ifdef ELUA_PICOTCP_NG
-typedef uintptr_t elua_net_socket_t;
-#else
 typedef int elua_net_socket_t;
-#endif
 
 // eLua net error codes
 enum
@@ -73,8 +69,5 @@ int elua_listen( u16 port,BOOL flisten ); // Added TH
 int elua_net_get_last_err( elua_net_socket_t s );
 int elua_net_get_telnet_socket( void );
 
-#ifdef BUILD_PICOTCP
-#include "elua_picotcp.h"
-#endif 
 
 #endif

@@ -4,7 +4,6 @@
 .build-sim*/
 .build-spike*/
 .build-bonfire*/
-/picotcp/
 *.hex
 *.elf
 *.dfu
@@ -50,3 +49,5 @@ wofs.img
 /.vscode/ipch
 .vscode/c_cpp_properties.json
 .vscode/launch.json
+/lwip/
+/.build-lwip*/

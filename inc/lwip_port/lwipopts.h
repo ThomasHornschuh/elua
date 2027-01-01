@@ -1,0 +1,16 @@
+#pragma once
+#define NO_SYS 1
+#define LWIP_SOCKET 0
+#define LWIP_NETCONN 0
+#define LWIP_DNS 1
+#define LWIP_NETIF_LOOPBACK 1
+#define LWIP_HAVE_LOOPIF 1
+#define LWIP_LOOPBACK_MAX_PBUFS 64
+#define MEM_ALIGNMENT 8
+#define MEM_SIZE 65536
+#define MEMP_NUM_TCP_PCB 16
+#define MEMP_NUM_TCP_SEG 64
+#define MEMP_NUM_UDP_PCB 10
+#define PBUF_POOL_SIZE 48
+#define LWIP_STATS 1
+#define SYS_LIGHTWEIGHT_PROT 0
