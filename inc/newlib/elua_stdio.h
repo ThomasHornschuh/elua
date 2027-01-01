@@ -10,4 +10,9 @@
 FILE* elua_fopen( const char* name, const char* mode );
 FILE* elua_freopen( const char* name, const char* mode, FILE* stream );
 
+#ifdef ELUA_SIMULATOR
+int elua_remove( const char* name );
+int elua_rename( const char* from, const char* to );
+#endif
+
 #endif

@@ -122,9 +122,9 @@ sets the RISC-V thread pointer (`tp`) to `__tls_base` and clears memory from
 `_edata` to `_end`. Keep these sections disjoint. Picolibc uses this storage
 for `errno` and other per-thread state even in a single-threaded build.
 
-Device callbacks set [DM_ERRNO(r)](../inc/newlib/devman.h) on failure.
-This updates Picolibc's thread-local `errno` or the Newlib reentrancy context
-as appropriate. A failed operation such as opening a missing file must
+Device callbacks set [`DM_ERRNO(r)`](../inc/newlib/reent.h) on failure.
+Picolibc and the Linux simulator use the C library's `errno`. Newlib uses
+the callback's reentrancy context. A failed operation such as opening a missing file must
 return a failure indicator and provide the error code separately.
 
 To check the integration on Arty, use a terminal that answers ANSI cursor

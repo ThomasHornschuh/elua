@@ -621,6 +621,32 @@ typedef struct
   int fd;
 } ELUA_STDIO_COOKIE;
 
+// Match elua_fopen's routing for Lua file operations. A rename must
+// stay on the same filesystem, including at the host/device boundary.
+int elua_remove( const char* name )
+{
+  char* path;
+  if( find_dm_entry( name, &path ) < 0 )
+    return remove( name );
+  return _unlink_r( _REENT, name );
+}
+
+int elua_rename( const char* from, const char* to )
+{
+  char* path;
+  int source = find_dm_entry( from, &path );
+  int destination = find_dm_entry( to, &path );
+
+  if( source != destination )
+  {
+    errno = EXDEV;
+    return -1;
+  }
+  if( source < 0 )
+    return rename( from, to );
+  return _rename_r( _REENT, from, to );
+}
+
 static int elua_stdio_mode_flags( const char* mode )
 {
   int flags;
@@ -686,19 +712,25 @@ FILE* elua_fopen( const char* name, const char* mode )
   if( find_dm_entry( name, &actname ) < 0 )
     return fopen( name, mode );
   if( ( flags = elua_stdio_mode_flags( mode ) ) < 0 )
+  {
+    errno = EINVAL;
     return NULL;
+  }
   if( ( fd = _open_r( _REENT, name, flags, 0 ) ) < 0 )
     return NULL;
   if( ( cookie = malloc( sizeof( ELUA_STDIO_COOKIE ) ) ) == NULL )
   {
     _close_r( _REENT, fd );
+    errno = ENOMEM;
     return NULL;
   }
   cookie->fd = fd;
   stream = fopencookie( cookie, mode, io );
   if( stream == NULL )
   {
+    int error = errno;
     elua_stdio_close( cookie );
+    errno = error;
     return NULL;
   }
   return stream;

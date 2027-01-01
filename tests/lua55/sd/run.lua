@@ -17,6 +17,7 @@ local tests = {
   { "elua", "elua/elua.lua" },
   { "term", "elua/term.lua" },
   { "filesystem", "elua/files.lua" },
+  { "fileio", "elua/fileio.lua" },
 }
 
 local selection = arg[1] or "all"

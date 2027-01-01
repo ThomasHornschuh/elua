@@ -246,36 +246,34 @@ static _ssize_t mmcfs_read_r( struct _reent *r, int fd, void* ptr, size_t len, v
 static off_t mmcfs_lseek_r( struct _reent *r, int fd, off_t off, int whence, void *pdata )
 {
   FIL* pFile = mmcfs_fd_table + fd;
-  u32 newpos = 0;
+  int64_t base;
 
   switch( whence )
   {
     case SEEK_SET:
-      // seek from beginning of file
-      newpos = off;
+      base = 0;
       break;
-
     case SEEK_CUR:
-      // seek from current position
-      newpos = pFile->fptr + off;
+      base = f_tell( pFile );
       break;
-
     case SEEK_END:
-      // seek from end of file
-      // TODO : Check of this is correct !!
-      newpos = pFile->obj.objsize - off;
+      base = f_size( pFile );
       break;
-
     default:
       DM_ERRNO(r) = EINVAL;
       return -1;
   }
-  FRESULT res = f_lseek (pFile, newpos);
-  if ( res  != FR_OK ) {
-    DM_ERRNO(r) = map_error( res );
+
+  // Check before adding a signed offset to the unsigned FAT position.
+  if( off < -base || off > UINT32_MAX - base )
+  {
+    DM_ERRNO(r) = EINVAL;
     return -1;
-  }  
-  return newpos;
+  }
+
+  if( mmcfs_result( r, f_lseek( pFile, base + off ) ) < 0 )
+    return -1;
+  return f_tell( pFile );
 }
 
 // opendir

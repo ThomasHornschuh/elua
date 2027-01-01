@@ -324,29 +324,31 @@ static _ssize_t romfs_read_r( struct _reent *r, int fd, void* ptr, size_t len, v
 static off_t romfs_lseek_r( struct _reent *r, int fd, off_t off, int whence, void *pdata )
 {
   FD* pfd = fd_table + fd;
-  u32 newpos = 0;
-  
+  int64_t base;
+
   switch( whence )
   {
     case SEEK_SET:
-      newpos = off;
+      base = 0;
       break;
-      
     case SEEK_CUR:
-      newpos = pfd->offset + off;
+      base = pfd->offset;
       break;
-      
     case SEEK_END:
-      newpos = pfd->size + off;
+      base = pfd->size;
       break;
-      
     default:
+      DM_ERRNO(r) = EINVAL;
       return -1;
-  }    
-  if( newpos > pfd->size )
+  }
+
+  if( off < -base || off > pfd->size - base )
+  {
+    DM_ERRNO(r) = EINVAL;
     return -1;
-  pfd->offset = newpos;
-  return newpos;
+  }
+  pfd->offset = base + off;
+  return pfd->offset;
 }
 
 // Directory operations

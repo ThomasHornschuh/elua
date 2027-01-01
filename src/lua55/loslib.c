@@ -22,6 +22,12 @@
 #include "lualib.h"
 #include "llimits.h"
 
+#if defined(ELUA_SIMULATOR)
+#include "elua_stdio.h"
+#define remove elua_remove
+#define rename elua_rename
+#endif
+
 
 /*
 ** {==================================================================

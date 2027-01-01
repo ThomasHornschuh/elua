@@ -164,11 +164,29 @@ At `eLua#`:
 ```text
 lua /mmc/lua55/run.lua list
 lua /mmc/lua55/run.lua literals
+lua /mmc/lua55/run.lua fileio
 lua /mmc/lua55/run.lua all
 ```
 
 `all` has been verified for the current curated selection.  For CI-style
 isolation, prefer `tests/run_lua55_sim_tests.sh`.
+
+### Filesystem compatibility
+
+The [fileio test](../tests/lua55/sd/fileio.lua) checks ROM errors, empty
+files, EOF, a final line without a newline, seeking relative to the end of
+a file, renaming and deletion. It creates `fileio.a` and `fileio.b` under
+`/mmc/lua55` and removes them on success. Use a fresh writable directory.
+The test stops if either file already exists.
+
+For a standalone hardware run, copy the same script to a writable SD
+directory and pass the directory as the first argument, for example
+`lua /mmc/check/fileio.lua /mmc/check`. Success prints `ELUA_FILEIO_PASS`.
+
+In the simulator, `io.open`, `os.remove` and `os.rename` route registered
+device paths such as `/mmc/name.txt` through eLua. Other paths use the host
+filesystem, so the unknown-device check runs only on hardware. Renaming
+between a device and the host returns `EXDEV`.
 
 ## Files in the repository
 

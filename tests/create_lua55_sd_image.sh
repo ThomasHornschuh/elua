@@ -26,6 +26,7 @@ mmd -i "$IMAGE" ::/lua55
 mmd -i "$IMAGE" ::/lua55/upstream
 mmd -i "$IMAGE" ::/lua55/elua
 mcopy -i "$IMAGE" tests/lua55/sd/run.lua ::/lua55/run.lua
+mcopy -i "$IMAGE" tests/lua55/sd/fileio.lua ::/lua55/elua/fileio.lua
 
 for test in literals calls strings utf8 math vararg closure events; do
   mcopy -i "$IMAGE" "src/lua55/testes/$test.lua" "::/lua55/upstream/$test.lua"
