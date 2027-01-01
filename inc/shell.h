@@ -64,7 +64,8 @@ SHELL_FUNC( shell_ver );
 SHELL_FUNC( shell_mkdir );
 SHELL_FUNC( shell_wofmt );
 SHELL_FUNC( shell_edit );
-SHELL_FUNC( shell_tftp );
+SHELL_FUNC( shell_ping );
+SHELL_FUNC( shell_net );
 
 
 #endif // #ifndef __SHELL_H__

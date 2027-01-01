@@ -8,8 +8,10 @@ build() {
     romfs_dir=tests/lwip_romfs
 }
 build sim_lwip_loopback
-printf 'lua /rom/loop.lua\nexit\n' | timeout 30 ./elua_lua_sim_lwip_loopback.elf |
-  awk '{print} /LWIP_LOOP_PASS/ {ok=1} END {exit !ok}'
+printf 'net status\nping -c 1 127.0.0.1\nlua /rom/loop.lua\nexit\n' | timeout 30 ./elua_lua_sim_lwip_loopback.elf |
+  awk '{print} /IPv4 +127[.]0[.]0[.]1/ {ip=1}
+       /1 packet transmitted, 1 received, 0% packet loss/ {ping=1}
+       /LWIP_LOOP_PASS/ {ok=1} END {exit !(ip && ping && ok)}'
 if [[ ${1:-} == --tap ]]; then
   build sim_lwip
   tests/with_tap_netns.sh python3 tests/lwip_tap.py

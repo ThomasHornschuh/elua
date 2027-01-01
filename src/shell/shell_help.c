@@ -32,6 +32,10 @@ SHELL_HELP( recv );
 SHELL_HELP( cat );
 SHELL_HELP( lua );
 SHELL_HELP( ver );
+#ifdef BUILD_LWIP
+SHELL_HELP( ping );
+SHELL_HELP( net );
+#endif
 SHELL_HELP( mkdir );
 SHELL_HELP( wofmt );
 SHELL_HELP( edit );
@@ -63,6 +67,10 @@ static const SHELL_HELP_DATA shell_help_data[] =
   { "mv", shell_help_summary_mv, shell_help_cp },
   SHELL_INFO( rm ),
   SHELL_INFO( ver ),
+#ifdef BUILD_LWIP
+  SHELL_INFO( ping ),
+  SHELL_INFO( net ),
+#endif
   SHELL_INFO( mkdir ),
   SHELL_INFO( wofmt ),
   SHELL_INFO( exit ),

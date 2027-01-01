@@ -203,6 +203,10 @@ static const SHELL_COMMAND shell_commands[] =
 #ifdef ELUA_MANAGEMENT_AGENT
   { "agent", shell_agent },
 #endif
+#ifdef BUILD_LWIP
+  { "ping", shell_ping },
+  { "net", shell_net },
+#endif
   SHELL_COMMAND_LIST
   // { "help", shell_help },
   // { "lua", shell_lua },

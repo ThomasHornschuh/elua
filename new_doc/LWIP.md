@@ -80,3 +80,28 @@ network profiles). These are static sizes, not runtime peaks or RV32 estimates.
 | sim | 426297 | 1772 | 2176 |
 | sim_lwip_loopback | 524286 | 1800 | 109920 |
 | sim_lwip | 533635 | 1844 | 113144 |
+
+## Interactive TAP shell
+
+Start the built sim_lwip image from Linux with `./run_elua_sim_tap.sh`.
+This runs the simulator in a private network and keeps the terminal attached.
+At the eLua prompt try:
+
+```text
+net status
+ping 192.168.254.1
+ping -c 2 127.0.0.1
+help ping
+exit
+```
+
+The wrapper uses the current directory for sdcard.img. The TAP interface
+disappears on exit. The Linux peer answers ICMP without a Python process.
+The interactive wrapper does not run the test DNS server or route traffic
+to the Internet. The DNS address shown by net status is configuration only.
+Hostnames require a working DNS server in the namespace.
+
+Ping sends four ICMPv4 requests by default, with a one-second interval
+and timeout. Use -c 1 through -c 100 to change the count. The status command
+lists the default interface, link state, MTU where set, MAC, IPv4 address,
+netmask, gateway, DHCP state and configured DNS servers.
