@@ -143,7 +143,7 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
 
   if( romfs_num_fd == TOTAL_MAX_FDS )
   {
-    r->_errno = ENFILE;
+    DM_ERRNO(r) = ENFILE;
     return -1;
   }
   // Does the file exist?
@@ -154,7 +154,7 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
     // If O_CREAT is specified with O_EXCL and the file already exists, return with error
     if( ( flags & O_EXCL ) && exists )
     {
-      r->_errno = EEXIST;
+      DM_ERRNO(r) = EEXIST;
       return -1;
     }
     // Otherwise create the file if it does not exist
@@ -169,7 +169,7 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
   // ROMFS can't create files
   if( must_create && ( ( pfsdata->flags & ROMFS_FS_FLAG_WO ) == 0 ) )
   {
-    r->_errno = EROFS;
+    DM_ERRNO(r) = EROFS;
     return -1;
   }
   // Decode access mode
@@ -183,13 +183,13 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
   // is an error
   if( ( lflags & ( ROMFS_FILE_FLAG_WRITE | ROMFS_FILE_FLAG_APPEND ) ) && !must_create )
   {
-    r->_errno = EACCES;
+    DM_ERRNO(r) = EACCES;
     return -1;
   }
   if( ( lflags & ( ROMFS_FILE_FLAG_WRITE | ROMFS_FILE_FLAG_APPEND ) ) && romfs_fs_is_flag_set( pfsdata, ROMFS_FS_FLAG_WRITING ) )
   {
     // At most one file can be opened in write mode at any given time on WOFS
-    r->_errno = EROFS;
+    DM_ERRNO(r) = EROFS;
     return -1;
   }
   // Do we need to create the file ?
@@ -208,14 +208,14 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
     // Is there enough space on the FS for another file?
     if( pfsdata->max_size - firstfree + 1 < strlen( path ) + 1 + WOFS_MIN_NEEDED_SIZE + WOFS_DEL_FIELD_SIZE )
     {
-      r->_errno = ENOSPC;
+      DM_ERRNO(r) = ENOSPC;
       return -1;
     }
 
     // Make sure we can get a file descriptor before writing
     if( ( i = romfs_find_empty_fd() ) < 0 )
     {
-      r->_errno = ENFILE;
+      DM_ERRNO(r) = ENFILE;
       return -1;
     }
 
@@ -234,13 +234,13 @@ static int romfs_open_r( struct _reent *r, const char *path, int flags, int mode
   {
     if( !exists )
     {
-      r->_errno = ENOENT;
+      DM_ERRNO(r) = ENOENT;
       return -1;
     }
 
     if( ( i = romfs_find_empty_fd() ) < 0 )
     {
-      r->_errno = ENFILE;
+      DM_ERRNO(r) = ENFILE;
       return -1;
     }
   }
@@ -281,7 +281,7 @@ static _ssize_t romfs_write_r( struct _reent *r, int fd, const void* ptr, size_t
 
   if( ( pfd->flags & ( ROMFS_FILE_FLAG_WRITE | ROMFS_FILE_FLAG_APPEND ) ) == 0 )
   {
-    r->_errno = EINVAL;
+    DM_ERRNO(r) = EINVAL;
     return -1;
   }
   // Append mode: set the file pointer to the end
@@ -309,7 +309,7 @@ static _ssize_t romfs_read_r( struct _reent *r, int fd, void* ptr, size_t len, v
 
   if( ( pfd->flags & ROMFS_FILE_FLAG_READ ) == 0 )
   {
-    r->_errno = EBADF;
+    DM_ERRNO(r) = EBADF;
     return -1;
   }
   if( pfsdata->flags & ROMFS_FS_FLAG_DIRECT )

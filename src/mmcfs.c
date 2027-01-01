@@ -99,6 +99,15 @@ static int map_error( FRESULT r )
   }
 }
 
+static int mmcfs_result( struct _reent *r, FRESULT result )
+{
+  if( result == FR_OK )
+    return 0;
+
+  DM_ERRNO(r) = map_error( result );
+  return -1;
+}
+
 static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode, void *pdata )
 {
   int fd;
@@ -109,7 +118,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
 
   if (mmcfs_num_fd == MMCFS_MAX_FDS)
   {
-    r->_errno = ENFILE;
+    DM_ERRNO(r) = ENFILE;
     return -1;
   }
 
@@ -120,7 +129,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
     asprintf( &mmc_pathBuf, "%d:%s", drv_num, path );
   if( mmc_pathBuf == NULL )
   {
-    r->_errno = ENOMEM;
+    DM_ERRNO(r) = ENOMEM;
     return -1;
   }
 
@@ -132,7 +141,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
 #if _FS_READONLY
   if ((flags & O_ACCMODE) != O_RDONLY)
   {
-    r->_errno = EROFS;
+    DM_ERRNO(r) = EROFS;
     free( mmc_pathBuf );
     return -1;
   }
@@ -149,7 +158,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
     mmc_mode = FA_OPEN_EXISTING;
   else
   {
-    r->_errno = EINVAL;
+    DM_ERRNO(r) = EINVAL;
     free( mmc_pathBuf );
     return -1;
   }
@@ -162,7 +171,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
     mmc_mode |= (FA_READ | FA_WRITE);
   else
   {
-    r->_errno = EINVAL;
+    DM_ERRNO(r) = EINVAL;
     free( mmc_pathBuf );
     return -1;
   }
@@ -175,7 +184,7 @@ static int mmcfs_open_r( struct _reent *r, const char *path, int flags, int mode
   FRESULT res = f_open(&mmc_fileObject, mmc_pathBuf, mmc_mode);
   if ( res != FR_OK )
   {
-    r->_errno = map_error(res);
+    DM_ERRNO(r) = map_error(res);
     free( mmc_pathBuf );
     return -1;
   }
@@ -192,17 +201,17 @@ static int mmcfs_close_r( struct _reent *r, int fd, void *pdata )
 {
   FIL* pFile = mmcfs_fd_table + fd;
 
-  f_close( pFile );
+  FRESULT result = f_close( pFile );
   memset(pFile, 0, sizeof(FIL));
   mmcfs_num_fd --;
-  return 0;
+  return mmcfs_result( r, result );
 }
 
 static _ssize_t mmcfs_write_r( struct _reent *r, int fd, const void* ptr, size_t len, void *pdata )
 {
 #if _FS_READONLY
   {
-    r->_errno = EIO;
+    DM_ERRNO(r) = EIO;
     return -1;
   }
 #else
@@ -211,7 +220,7 @@ static _ssize_t mmcfs_write_r( struct _reent *r, int fd, const void* ptr, size_t
   FRESULT res = f_write(mmcfs_fd_table + fd, ptr, len, &bytesWritten);
   if ( res  != FR_OK )
   {
-    r->_errno = map_error( res );
+    DM_ERRNO(r) = map_error( res );
     return -1;
   }
 
@@ -226,7 +235,7 @@ static _ssize_t mmcfs_read_r( struct _reent *r, int fd, void* ptr, size_t len, v
   FRESULT res = f_read(mmcfs_fd_table + fd, ptr, len, &bytesRead);
   if ( res != FR_OK)
   {
-    r->_errno = map_error( res );
+    DM_ERRNO(r) = map_error( res );
     return -1;
   }
 
@@ -258,12 +267,12 @@ static off_t mmcfs_lseek_r( struct _reent *r, int fd, off_t off, int whence, voi
       break;
 
     default:
-      r->_errno = EINVAL;
+      DM_ERRNO(r) = EINVAL;
       return -1;
   }
   FRESULT res = f_lseek (pFile, newpos);
   if ( res  != FR_OK ) {
-    r->_errno = map_error( res );
+    DM_ERRNO(r) = map_error( res );
     return -1;
   }  
   return newpos;
@@ -277,8 +286,12 @@ static void* mmcfs_opendir_r( struct _reent *r, const char* dname, void *pdata )
   int drv_num = *( int* )pdata;
   char *pname = NULL;
 
+  FRESULT result = FR_NOT_ENOUGH_CORE;
   if( !pd )
+  {
+    DM_ERRNO(r) = ENOMEM;
     return NULL;
+  }
   memset( pd, 0, sizeof( MMCFS_DIRENT_DATA ) );
   if( ( pd->dir = ( DIR* )malloc( sizeof( DIR ) ) ) == NULL )
     goto out;
@@ -288,7 +301,10 @@ static void* mmcfs_opendir_r( struct _reent *r, const char* dname, void *pdata )
     asprintf( &pname, "%d:/", drv_num );
   else
     asprintf( &pname, "%d:%s", drv_num, dname );
-  res = f_opendir( pd->dir, pname ) != FR_OK ? NULL : pd;
+  if( pname )
+    result = f_opendir( pd->dir, pname );
+  if( result == FR_OK )
+    res = pd;
 out:    
   if( res == NULL )
   {
@@ -297,6 +313,7 @@ out:
     if( pd->pdm )
       free( pd->pdm );
     free( pd );
+    DM_ERRNO(r) = map_error( result );
   }
   if( pname )
     free( pname );
@@ -320,7 +337,7 @@ static struct dm_dirent* mmcfs_readdir_r( struct _reent *r, void *d, void *pdata
   
   while( 1 ) // loop until we get a file, error, or end of directory
   {
-    if( f_readdir( pdir, &mmc_file_info ) != FR_OK ) // return NULL on read error
+    if( mmcfs_result( r, f_readdir( pdir, &mmc_file_info ) ) < 0 ) // return NULL on read error
       return NULL;
     if( mmc_file_info.fname[ 0 ] == '\0' ) // return NULL when listing is done
       return NULL;
@@ -347,25 +364,26 @@ static int mmcfs_closedir_r( struct _reent *r, void *d, void *pdata )
 {
   MMCFS_DIRENT_DATA *pd = ( MMCFS_DIRENT_DATA* )d;
 
+  FRESULT result = f_closedir( pd->dir );
   free( pd->dir );
   free( pd->pdm );
   free( pd );
-  return 0;
+  return mmcfs_result( r, result );
 }
 
 static int mmcfs_mkdir_r( struct _reent *r, const char *name, mkdir_mode_t mode, void *pdata )
 {
-  return  map_error( f_mkdir( name ) );
+  return mmcfs_result( r, f_mkdir( name ) );
 }
 
 static int mmcfs_unlink_r( struct _reent *r, const char *fname, void *pdata )
 {
-  return map_error( f_unlink( fname ) );
+  return mmcfs_result( r, f_unlink( fname ) );
 }
 
 static int mmcfs_rename_r( struct _reent *r, const char *oldname, const char *newname, void *pdata )
 {
-  return map_error( f_rename( oldname, newname ) );
+  return mmcfs_result( r, f_rename( oldname, newname ) );
 }
 
 // MMC device descriptor structure

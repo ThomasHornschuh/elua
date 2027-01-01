@@ -8,6 +8,15 @@
 //#include <unistd.h> // TH: Remove to avoid error with conflicting definitons for function sync in ff.c on RISC-V
 #include <sys/types.h>
 
+// Picolibc reads errno from TLS. Its compatibility _reent is only
+// part of the device callback signature and has no connection to libc.
+#ifdef ELUA_PICOLIBC
+#include <errno.h>
+#define DM_ERRNO(r) errno
+#else
+#define DM_ERRNO(r) ((r)->_errno)
+#endif
+
 // Maximum number of devices in the system
 #define DM_MAX_DEVICES        16
 #define DM_MAX_DEVICES_BITS   4

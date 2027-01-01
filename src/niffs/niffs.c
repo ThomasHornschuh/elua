@@ -79,7 +79,7 @@ static int nffs_open_r( struct _reent *r, const char *path, int flags, int mode,
   NFFS_DBG("\nN_O:%s,%i,%i,%i,%i\n", path, ret, flags, lflags, mode);
   if(ret < 0)
   {
-    r->_errno = ENOENT; //File does not exist
+    DM_ERRNO(r) = ENOENT; //File does not exist
     return -1;
   }
   return ret;

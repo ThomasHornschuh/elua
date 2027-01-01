@@ -142,20 +142,20 @@ DM_DIR* dm_opendir( const char* dirname )
 
   if( ( pos = dm_device_id_from_name( dirname, &rest ) ) == DM_ERR_NO_DEVICE )
   {
-    _REENT->_errno = ENOSYS;
+    DM_ERRNO(_REENT) = ENOSYS;
     return NULL;
   }
   pdev = dm_list[ pos ].pdev;
   if( pdev->p_opendir_r == NULL )
   {
-    _REENT->_errno = ENOSYS;
+    DM_ERRNO(_REENT) = ENOSYS;
     return NULL;
   }
   if( ( data = pdev->p_opendir_r( _REENT, rest, dm_list[ pos ].pdata ) ) == NULL )
     return NULL;
   if( ( d = malloc( sizeof( DM_DIR ) ) ) == NULL )
   {
-    _REENT->_errno = ENOMEM;
+    DM_ERRNO(_REENT) = ENOMEM;
     return NULL;
   }
   d->devid = pos;
@@ -170,13 +170,13 @@ struct dm_dirent* dm_readdir( DM_DIR *d )
 
   if( d->devid >= dm_num_devs )
   {
-    _REENT->_errno = EBADF;
+    DM_ERRNO(_REENT) = EBADF;
     return NULL;
   }
   pdev = dm_list[ d->devid ].pdev;
   if( pdev->p_readdir_r == NULL )
   {
-    _REENT->_errno = EBADF;
+    DM_ERRNO(_REENT) = EBADF;
     return NULL;
   }
   return pdev->p_readdir_r( _REENT, d->userdata, dm_list[ d->devid ].pdata );
@@ -190,14 +190,14 @@ int dm_closedir( DM_DIR *d )
 
   if( d->devid >= dm_num_devs )
   {
-    _REENT->_errno = EBADF;
+    DM_ERRNO(_REENT) = EBADF;
     return -1;
   }
   pdev = dm_list[ d->devid ].pdev;
   if( pdev->p_closedir_r )
     res = pdev->p_closedir_r( _REENT, d->userdata, dm_list[ d->devid ].pdata );
   else
-    _REENT->_errno = EBADF;
+    DM_ERRNO(_REENT) = EBADF;
   free( d );
   return res;
 }
@@ -210,7 +210,7 @@ const char* dm_getaddr( int fd )
   pinst = dm_get_instance_at( DM_GET_DEVID( fd ) );
   if( !pinst || pinst->pdev->p_getaddr_r == NULL )
   {
-    _REENT->_errno = ENOSYS;
+    DM_ERRNO(_REENT) = ENOSYS;
     return NULL;
   }
 

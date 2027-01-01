@@ -24,19 +24,19 @@ static _ssize_t std_read( struct _reent *r, int fd, void* vptr, size_t len, void
   // Check pointers
   if( !std_send_char_func || !std_get_char_func )
   {
-    r->_errno = EBADF;
+    DM_ERRNO(r) = EBADF;
     return -1;  
   }
   
   // Check file number
   if( ( fd < DM_STDIN_NUM ) || ( fd > DM_STDERR_NUM ) )
   {
-    r->_errno = EBADF;
+    DM_ERRNO(r) = EBADF;
     return -1;
   }  
   if( fd != DM_STDIN_NUM )
   {
-    r->_errno = EINVAL;
+    DM_ERRNO(r) = EINVAL;
     return -1;
   }      
   
@@ -95,19 +95,19 @@ static _ssize_t std_write( struct _reent *r, int fd, const void* vptr, size_t le
   // Check pointers
   if( !std_send_char_func || !std_get_char_func )
   {
-    r->_errno = EBADF;
+    DM_ERRNO(r) = EBADF;
     return -1;  
   }
     
   // Check file number
   if( ( fd < DM_STDIN_NUM ) || ( fd > DM_STDERR_NUM ) )
   {
-    r->_errno = EBADF;
+    DM_ERRNO(r) = EBADF;
     return -1;
   }    
   if( ( fd != DM_STDOUT_NUM ) && ( fd != DM_STDERR_NUM ) )
   {
-    r->_errno = EINVAL;
+    DM_ERRNO(r) = EINVAL;
     return -1;
   }  
   

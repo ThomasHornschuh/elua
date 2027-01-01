@@ -39,6 +39,8 @@ void elua_picolibc_stdio_init( void )
   elua_picolibc_stdin = fdopen( DM_STDIN_NUM, "r" );
   elua_picolibc_stdout = fdopen( DM_STDOUT_NUM, "w" );
   elua_picolibc_stderr = fdopen( DM_STDERR_NUM, "w" );
+  if( elua_picolibc_stderr )
+    setbuf( elua_picolibc_stderr, NULL );
 }
 #endif
 
@@ -111,13 +113,13 @@ int _open_r( struct _reent *r, const char *name, int flags, int mode )
   // Look for device, return error if not found or if function not implemented
   if( ( devid = find_dm_entry( name, &actname ) ) == -1 )
   {
-    r->_errno = ENODEV;
+    DM_ERRNO(r) = ENODEV;
     return -1; 
   }
   pinst = dm_get_instance_at( devid );
   if( pinst->pdev->p_open_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1;   
   }
   
@@ -142,7 +144,7 @@ int _close_r( struct _reent *r, int file )
   pinst = dm_get_instance_at( DM_GET_DEVID( file ) );
   if( pinst->pdev->p_close_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1; 
   }
   
@@ -164,7 +166,7 @@ int _fstat_r( struct _reent *r, int file, struct stat *st )
     st->st_mode = S_IFCHR;
     return 0;
   }
-  r->_errno = ENOSYS;
+  DM_ERRNO(r) = ENOSYS;
   return -1;
 }
 
@@ -178,7 +180,7 @@ off_t _lseek_r( struct _reent *r, int file, off_t off, int whence )
   pinst = dm_get_instance_at( DM_GET_DEVID( file ) );
   if( pinst->pdev->p_lseek_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1; 
   }
   
@@ -203,7 +205,7 @@ _ssize_t _read_r( struct _reent *r, int file, void *ptr, size_t len )
   pinst = dm_get_instance_at( DM_GET_DEVID( file ) );
   if( pinst->pdev->p_read_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1; 
   }
   
@@ -226,7 +228,7 @@ _ssize_t _write_r( struct _reent *r, int file, const void *ptr, size_t len )
   pinst = dm_get_instance_at( DM_GET_DEVID( file ) );
   if( pinst->pdev->p_write_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1; 
   }
   
@@ -250,13 +252,13 @@ int _mkdir_r( struct _reent *r, const char *path, mkdir_mode_t mode )
   // Look for device, return error if not found or if function not implemented
   if( ( devid = find_dm_entry( path, &actname ) ) == -1 )
   {
-    r->_errno = ENODEV;
+    DM_ERRNO(r) = ENODEV;
     return -1;
   }
   pinst = dm_get_instance_at( devid );
   if( pinst->pdev->p_mkdir_r == NULL )
   {
-    r->_errno = EPERM;
+    DM_ERRNO(r) = EPERM;
     return -1;
   }
 
@@ -280,13 +282,13 @@ int _unlink_r( struct _reent *r, const char *fname )
   // Look for device, return error if not found or if function not implemented
   if( ( devid = find_dm_entry( fname, &actname ) ) == -1 )
   {
-    r->_errno = ENODEV;
+    DM_ERRNO(r) = ENODEV;
     return -1;
   }
   pinst = dm_get_instance_at( devid );
   if( pinst->pdev->p_unlink_r == NULL )
   {
-    r->_errno = ENOSYS;
+    DM_ERRNO(r) = ENOSYS;
     return -1;
   }
 
@@ -311,13 +313,13 @@ int rmdir( const char *path )
   // Look for device, return error if not found or if function not implemented
   if( ( devid = find_dm_entry( path, &actname ) ) == -1 )
   {
-    _REENT->_errno = ENODEV;
+    DM_ERRNO(_REENT) = ENODEV;
     return -1;
   }
   pinst = dm_get_instance_at( devid );
   if( pinst->pdev->p_rmdir_r == NULL )
   {
-    _REENT->_errno = ENOSYS;
+    DM_ERRNO(_REENT) = ENOSYS;
     return -1;
   }
 
@@ -337,12 +339,12 @@ int _rename_r( struct _reent *r, const char *oldname, const char *newname )
   // Look for device, return error if not found or if function not implemented
   if( ( devid_old = find_dm_entry( oldname, &actname_old ) ) == -1 )
   {
-    r->_errno = ENODEV;
+    DM_ERRNO(r) = ENODEV;
     return -1;
   }
   if( ( devid_new = find_dm_entry( newname, &actname_new ) ) == -1 )
   {
-    r->_errno = ENODEV;
+    DM_ERRNO(r) = ENODEV;
     return -1;
   }
   if( devid_old == devid_new )
@@ -350,7 +352,7 @@ int _rename_r( struct _reent *r, const char *oldname, const char *newname )
     pinst = dm_get_instance_at( devid_old );
     if( pinst->pdev->p_rename_r == NULL )
     {
-      r->_errno = EPERM;
+      DM_ERRNO(r) = EPERM;
       return -1;
     }
 
@@ -358,7 +360,7 @@ int _rename_r( struct _reent *r, const char *oldname, const char *newname )
     return pinst->pdev->p_rename_r( r, actname_old, actname_new, pinst->pdata );
   }
   // Cannot rename between different devices (EXDEV)
-  r->_errno = EXDEV;
+  DM_ERRNO(r) = EXDEV;
   return -1;
 }
 
@@ -398,14 +400,14 @@ clock_t _times_r( struct _reent* r, struct tms *buf )
 
 int _link_r( struct _reent *r, const char *c1, const char *c2 )
 {
-  r->_errno = ENOSYS;
+  DM_ERRNO(r) = ENOSYS;
   return -1;
 }
 
 #include <sys/time.h>
 int _gettimeofday_r( struct _reent *r, struct timeval *tv, void *tz )
 {
-  r->_errno = ENOSYS;
+  DM_ERRNO(r) = ENOSYS;
   return -1;  
 }
 

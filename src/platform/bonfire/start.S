@@ -107,6 +107,11 @@ _start:
   li x31, 0
 
 la gp, _gp
+// Picolibc accesses thread-local state (including errno) through tp.
+.option push
+.option norelax
+la tp, __tls_base
+.option pop
 li sp, STACK_TOP // set SP to end of RAM
 //TH: Remove usage of an IRQ stack, just use the "normal" stack
 //csrw mscratch,sp // save stacktop as trap handler stack

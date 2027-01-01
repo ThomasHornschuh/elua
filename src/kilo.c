@@ -604,7 +604,8 @@ static void editorInsertRow(int at, char *s, size_t len) {
     }
     E.row[at].size = len;
     E.row[at].chars = malloc(len+1);
-    memcpy(E.row[at].chars,s,len+1);
+    if (len) memcpy(E.row[at].chars,s,len);
+    E.row[at].chars[len] = '\0';
     E.row[at].hl = NULL;
     E.row[at].hl_oc = 0;
     E.row[at].render = NULL;
@@ -662,6 +663,7 @@ static char *editorRowsToString(int *buflen) {
     totlen++; /* Also make space for nulterm */
 
     p = buf = malloc(totlen);
+    if (!buf) return NULL;
     for (j = 0; j < E.numrows; j++) {
         memcpy(p,E.row[j].chars,E.row[j].size);
         p += E.row[j].size;
@@ -818,6 +820,10 @@ static int editorOpen(char *filename) {
     E.dirty = 0;
     free(E.filename);
     E.filename = strdup(filename);
+    if (!E.filename) {
+        perror("Unable to allocate file name");
+        return 1;
+    }
 
     fp = fopen(filename,"r");
     if (!fp) {
@@ -829,16 +835,44 @@ static int editorOpen(char *filename) {
     }
 
     char *line = NULL;
-    size_t linecap = 0;
-    ssize_t linelen;
-#ifdef ELUA_PICOLIBC
-    while((linelen = getline(&line,&linecap,fp)) != -1) {
-#else
-    while((linelen = __getline(&line,&linecap,fp)) != -1) {
-#endif
-        if (linelen && (line[linelen-1] == '\n' || line[linelen-1] == '\r'))
-            line[--linelen] = '\0';
-        editorInsertRow(E.numrows,line,linelen);
+    size_t capacity = 0;
+    size_t length = 0;
+    int ch;
+
+    /* Some Picolibc versions return zero at EOF from getline() and
+     * leave the final unterminated line without a trailing NUL. */
+    while ((ch = fgetc(fp)) != EOF) {
+        if (length == capacity) {
+            size_t next = capacity ? capacity * 2 : 128;
+            char *grown = realloc(line, next);
+            if (!grown) {
+                free(line);
+                fclose(fp);
+                fprintf(stderr, "Not enough memory to read file\n");
+                return 1;
+            }
+            line = grown;
+            capacity = next;
+        }
+
+        if (ch == '\n') {
+            if (length && line[length-1] == '\r') length--;
+            editorInsertRow(E.numrows, line, length);
+            length = 0;
+        } else {
+            line[length++] = ch;
+        }
+    }
+
+    if (ferror(fp)) {
+        perror("Unable to read file");
+        free(line);
+        fclose(fp);
+        return 1;
+    }
+
+    if (length) {
+        editorInsertRow(E.numrows, line, length);
     }
     free(line);
     fclose(fp);
@@ -850,25 +884,32 @@ static int editorOpen(char *filename) {
 static int editorSave(void) {
     int len;
     char *buf = editorRowsToString(&len);
-    int fd = open(E.filename,O_RDWR|O_CREAT|O_TRUNC,0644);
-    if (fd == -1) goto writeerr;
+    if (!buf) {
+        editorSetStatusMessage("Not enough memory to save file");
+        return 1;
+    }
 
-    /* Use truncate + a single write(2) call in order to make saving
-     * a bit safer, under the limits of what we can do in a small editor. */
-  //  if (ftruncate(fd,len) == -1) goto writeerr;
-    if (write(fd,buf,len) != len) goto writeerr;
+    int fd = open(E.filename, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    int error = 0;
+    if (fd < 0) {
+        error = errno ? errno : EIO;
+    } else {
+        ssize_t written = write(fd, buf, len);
+        if (written != len) error = written < 0 ? (errno ? errno : EIO) : ENOSPC;
 
-    close(fd);
+        // FatFs may report a failed flush only when closing the file.
+        if (close(fd) < 0 && !error) error = errno ? errno : EIO;
+    }
     free(buf);
+
+    if (error) {
+        editorSetStatusMessage("Can't save! I/O error: %s", strerror(error));
+        return 1;
+    }
+
     E.dirty = 0;
     editorSetStatusMessage("%d bytes written to file", len);
     return 0;
-
-writeerr:
-    free(buf);
-    if (fd != -1) close(fd);
-    editorSetStatusMessage("Can't save! I/O error: %s",strerror(errno));
-    return 1;
 }
 
 /* ============================= Terminal update ============================ */
@@ -1350,20 +1391,13 @@ static int   initEditor(void) {
     return 0;
 }
 
-/* Called at exit  */
-static void editorAtExit(void) {
-   // disableRawMode(STDIN_FILENO);
-int I;
-
-  for(I=0;I<E.numrows;I++) {
-    editorFreeRow(&E.row[I]);
-  }
-  free(E.row);
-  free(E.filename);
-  term_clrscr();
-
+static void editorFreeBuffer(void) {
+    for (int i = 0; i < E.numrows; i++) {
+        editorFreeRow(&E.row[i]);
+    }
+    free(E.row);
+    free(E.filename);
 }
-
 
 int kilo_main(int argc, char **argv) {
     if (argc != 2) {
@@ -1378,6 +1412,7 @@ int kilo_main(int argc, char **argv) {
 
     editorSelectSyntaxHighlight(argv[1]);
     if (editorOpen(argv[1])!=0) {
+        editorFreeBuffer();
         return -1;
     };
     editorSetDisplayFileName();
@@ -1389,8 +1424,8 @@ int kilo_main(int argc, char **argv) {
         editorRefreshScreen();
         editorProcessKeypress(STDIN_FILENO);
     }
-    editorAtExit();
-
+    editorFreeBuffer();
+    term_clrscr();
     return 0;
 }
 #endif 

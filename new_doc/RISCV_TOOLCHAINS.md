@@ -112,3 +112,31 @@ lua5.1 build_elua.lua board=bonfire_arty_work libc=newlib \
 
 To require Picolibc, use `libc=picolibc` with a compiler whose
 `-print-file-name=picolibc.specs` output exists.
+
+### Bonfire startup and file errors
+
+Bonfire runs one execution context. The [linker script](../src/platform/bonfire/riscv_local.ld)
+places initialized thread-local data (`.tdata`) in the RAM image and reserves
+space for zero-initialized `.tbss` before `.sbss`. [Startup](../src/platform/bonfire/start.S)
+sets the RISC-V thread pointer (`tp`) to `__tls_base` and clears memory from
+`_edata` to `_end`. Keep these sections disjoint. Picolibc uses this storage
+for `errno` and other per-thread state even in a single-threaded build.
+
+Device callbacks set [DM_ERRNO(r)](../inc/newlib/devman.h) on failure.
+This updates Picolibc's thread-local `errno` or the Newlib reentrancy context
+as appropriate. A failed operation such as opening a missing file must
+return a failure indicator and provide the error code separately.
+
+To check the integration on Arty, use a terminal that answers ANSI cursor
+position requests and a fresh path on a writable SD card.
+
+1. Run `lua -e "print(io.open('/mmc/kilotest.txt','r'))"`. A missing file
+   should produce `nil`, a diagnostic, and error number 2 (`ENOENT`).
+2. Run `edit /mmc/kilotest.txt`. Type `abc`, press Ctrl-S, then Ctrl-Q.
+   Reopening the file should display one line and return to the shell on
+   Ctrl-Q. An empty file should open with zero lines.
+3. Check an existing file without a final newline. Kilo must display the
+   last line exactly once. The editor uses `fgetc` because the Picolibc
+   version tested on Arty returns zero at EOF from `getline`.
+4. Run `edit /invalid/x.txt`. The console should show a device error
+   immediately and return to the shell.

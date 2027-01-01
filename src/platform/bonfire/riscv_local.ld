@@ -191,6 +191,14 @@ SECTIONS
     *(.gnu.linkonce.s.*)
   }
 
+  /* One TLS block for the single execution context. The RAM image
+     supplies .tdata and startup clears .tbss along with the BSS. */
+  .tdata : ALIGN(16)
+  {
+    __tls_base = .;
+    *(.tdata .tdata.* .gnu.linkonce.td.*)
+  }
+
    /* End of initialized data segment */
    PROVIDE( edata = . );
     _edata = .;
@@ -203,6 +211,13 @@ SECTIONS
   /* Start of uninitialized data segment */
   . = ALIGN(8);
   _fbss = .;
+
+  .tbss :
+  {
+    *(.tbss .tbss.* .gnu.linkonce.tb.*)
+  }
+  /* TLS NOBITS does not advance the ordinary location counter. */
+  . = ADDR(.tbss) + SIZEOF(.tbss);
 
   /* Writable uninitialized small data segment */
   .sbss :

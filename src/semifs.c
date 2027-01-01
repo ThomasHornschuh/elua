@@ -63,7 +63,7 @@ static int semifs_open_r( struct _reent *r, const char *path, int flags, int mod
 
   if (semifs_num_fd == SEMIFS_MAX_FDS)
   {
-    r->_errno = ENFILE;
+    DM_ERRNO(r) = ENFILE;
     return -1;
   }
 
@@ -123,7 +123,7 @@ static _ssize_t semifs_write_r( struct _reent *r, int fd, const void* ptr, size_
   
   if (x == -1 || x == len)
   {
-    r->_errno = EIO;
+    DM_ERRNO(r) = EIO;
     return -1;
   }
   
@@ -145,7 +145,7 @@ static _ssize_t semifs_read_r( struct _reent *r, int fd, void* ptr, size_t len, 
 
   if (x < 0)
   {
-    r->_errno = EIO;
+    DM_ERRNO(r) = EIO;
     return -1;
   }
 
