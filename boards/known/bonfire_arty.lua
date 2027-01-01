@@ -3,6 +3,7 @@
 return {
   cpu = 'BONFIRE_ARTY_10',
   components = {
+    tcpip = { stack = "lwip", ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0" },
     sercon = { uart = 0, speed = 500000,  buf_size=4096 },
     romfs = false,
     shell = {advanced=true},
@@ -27,7 +28,7 @@ return {
     }
   },
   modules = {
-    generic = { 'pd', 'all_lua', 'term','uart','tmr','elua',"cpu","bit","pack","spi","pio"},
+    generic = { "net", 'pd', 'all_lua', 'term','uart','tmr','elua',"cpu","bit","pack","spi","pio"},
     platform = { 'riscv','gdbserver' }
   },
 

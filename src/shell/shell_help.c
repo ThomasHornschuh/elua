@@ -35,6 +35,9 @@ SHELL_HELP( ver );
 #ifdef BUILD_LWIP
 SHELL_HELP( ping );
 SHELL_HELP( net );
+#ifdef ELUA_PLATFORM_BONFIRE
+SHELL_HELP( tftp );
+#endif
 #endif
 SHELL_HELP( mkdir );
 SHELL_HELP( wofmt );
@@ -70,6 +73,9 @@ static const SHELL_HELP_DATA shell_help_data[] =
 #ifdef BUILD_LWIP
   SHELL_INFO( ping ),
   SHELL_INFO( net ),
+#ifdef ELUA_PLATFORM_BONFIRE
+  SHELL_INFO( tftp ),
+#endif
 #endif
   SHELL_INFO( mkdir ),
   SHELL_INFO( wofmt ),

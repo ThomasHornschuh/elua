@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "elua_lwip.h"
 #include "lwip/dhcp.h"
+#include "lwip/prot/dhcp.h"
 #include "lwip/dns.h"
 #include "lwip/icmp.h"
 #include "lwip/inet_chksum.h"
@@ -13,6 +14,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void ping_wait(void) {
+#ifdef ELUA_SIMULATOR
+  usleep(1000);
+#endif
+}
 
 const char shell_help_summary_net[] = "show network configuration";
 const char shell_help_net[] = "status\n  Show IPv4 interfaces, routing, DHCP and DNS.\n";
@@ -91,7 +98,7 @@ static int resolve(const char *host, ip_addr_t *dest) {
     u32_t start = sys_now();
     while (pending && sys_now() - start < 5000) {
       elua_lwip_poll();
-      usleep(1000);
+      ping_wait();
     }
     if (pending) {
       puts("DNS timeout");
@@ -190,7 +197,7 @@ void shell_ping(int argc, char **argv) {
     while (!probe.replied && sys_now() - start < 1000) {
       elua_lwip_poll();
       if (!probe.replied)
-        usleep(1000);
+        ping_wait();
     }
     if (probe.replied) {
       unsigned us = platform_timer_get_diff_us(PLATFORM_TIMER_SYS_ID, started, platform_timer_read_sys());
@@ -204,7 +211,7 @@ void shell_ping(int argc, char **argv) {
     }
     while (i < count && sys_now() - start < 1000) {
       elua_lwip_poll();
-      usleep(1000);
+      ping_wait();
     }
   }
   raw_remove(pcb);

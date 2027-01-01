@@ -133,7 +133,7 @@ end
 builder:add_option( 'target', 'build "regular" float lua, 32 bit integer-only "lualong" or 64-bit integer only lua "lualonglong"', 'lua', { 'lua', 'lualong', 'lualonglong' } )
 builder:add_option( 'lua_version', 'select Lua runtime included in the firmware image', 'lua51', { 'lua51', 'lua55' } )
 builder:add_option( 'allocator', 'select memory allocator', 'auto', { 'newlib', 'multiple', 'simple', 'auto' } )
-builder:add_option( 'libc', 'select C library for no-network Bonfire Arty profiles (auto probes the selected compiler)', 'auto', { 'auto', 'newlib', 'picolibc' } )
+builder:add_option( 'libc', 'select C library for Bonfire Arty profiles (auto probes the selected compiler)', 'auto', { 'auto', 'newlib', 'picolibc' } )
 builder:add_option( 'board', 'selects board for target (cpu will be inferred)', nil, board_list )
 builder:add_option( 'toolchain', 'specifies toolchain to use (auto=search for usable toolchain)', 'auto', { bd.get_all_toolchains(), 'auto' } )
 builder:add_option( 'optram', 'enables Lua Tiny RAM enhancements', true )
@@ -422,7 +422,7 @@ if comp.lua_version == 'lua55' then addm( 'ELUA_LUA55' ) end
 if bdata.ipstack=="uip" then 
   uip_files = " " .. utils.prepend_path( "uip_arp.c uip.c uiplib.c dhcpc.c psock.c resolv.c uip-neighbor.c", "src/uip" )
 elseif bdata.ipstack=="lwip" then
-  assert(comp.lua_version == "lua55" and platform == "sim", "lwIP requires sim and lua_version=lua55")
+  assert(comp.lua_version == "lua55" and (platform == "sim" or platform == "bonfire"), "lwIP requires sim or bonfire and lua_version=lua55")
   comp.lwip=true
   source_files=source_files .. " " .. dofile("config/lwip.lua")
 end

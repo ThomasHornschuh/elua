@@ -61,8 +61,7 @@ console idle time also service the raw stack. No interrupt enters lwIP.
 
 PicoTCP profiles, callbacks, callback timers, socket methods and options
 are removed. Accept takes the listener handle instead of a port number.
-The management agent is disabled. Bonfire networking, DHCP and shell TFTP
-await a separate hardware phase. The independent uIP API is unchanged.
+The management agent is disabled. See [Bonfire Arty](BONFIRE_ARTY_HARDWARE.md) for EtherLite, DHCP and shell TFTP. The independent uIP API is unchanged.
 
 ## Resources
 

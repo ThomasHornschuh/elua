@@ -1,10 +1,10 @@
 -- Lua 5.5 work configuration for the Bonfire Arty board.
 --
--- Networking disabled pending the EtherLite lwIP port.
 
 return {
   cpu = 'BONFIRE_ARTY_10',
   components = {
+    tcpip = { stack = "lwip", ip = "0.0.0.0", netmask = "0.0.0.0", gw = "0.0.0.0", dns = "0.0.0.0" },
     sercon = { uart = 0, speed = 500000, buf_size = 4096 },
     shell = { advanced = true },
     term = { lines = 25, cols = 80 },
@@ -31,7 +31,7 @@ return {
   },
   modules = {
     -- Match sim's Lua/eLua modules and retain the Arty serial API.
-    generic = { 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart' },
+    generic = { "net", 'pd', 'all_lua', 'term', 'elua', 'tmr', 'cpu', 'uart' },
     platform = { 'riscv', 'gdbserver' }
   },
   macros = {

@@ -18,7 +18,45 @@ u32_t sys_now(void) {
   return us / 1000;
 }
 
-#if ELUA_LWIP_TAP
+#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
+#ifdef ELUA_PLATFORM_BONFIRE
+#include "elua_int.h"
+#include "lwip/dhcp.h"
+// One producer in the EtherLite IRQ, one consumer in poll context.
+#define RING_SIZE 8
+static struct {
+  u32 len;
+  uint32_t data[381];
+} rx[RING_SIZE];
+static volatile unsigned head, tail;
+static volatile unsigned drops;
+
+static void rx_irq(elua_int_resnum unused) {
+  for (int i = 0; i < 2; ++i) {
+    unsigned next = (head + 1) % RING_SIZE;
+    u32 len = platform_eth_get_packet_nb(rx[head].data, sizeof rx[head].data);
+    if (!len)
+      break;
+    if (next == tail || len > 1518 || len < 14) {
+      ++drops;
+      continue;
+    }
+    rx[head].len = len;
+    __asm__ volatile("" ::: "memory");
+    head = next;
+  }
+}
+static u32 dequeue(void *dest) {
+  if (tail == head)
+    return 0;
+  __asm__ volatile("" ::: "memory");
+  u32 len = rx[tail].len;
+  memcpy(dest, rx[tail].data, len);
+  __asm__ volatile("" ::: "memory");
+  tail = (tail + 1) % RING_SIZE;
+  return len;
+}
+#endif
 static struct netif eth;
 static err_t transmit(struct netif *n, struct pbuf *p) {
   static uint32_t frame[381];
@@ -45,7 +83,11 @@ static err_t attach(struct netif *n) {
 static void receive_frames(void) {
   static uint32_t frame[381];
   for (int i = 0; i < 16; i++) {
+#ifdef ELUA_PLATFORM_BONFIRE
+    u32 len = dequeue(frame);
+#else
     u32 len = platform_eth_get_packet_nb(frame, sizeof frame);
+#endif
     if (!len)
       break;
     if (len < 14 || len > 1518)
@@ -63,7 +105,7 @@ void elua_lwip_poll(void) {
   if (!ready || busy)
     return;
   busy = 1;
-#if ELUA_LWIP_TAP
+#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
   receive_frames();
 #endif
   netif_poll_all();
@@ -76,7 +118,7 @@ int elua_lwip_init(void) {
   if (!netif_list)
     return -1;
   netif_set_default(netif_list);
-#if ELUA_LWIP_TAP
+#if ELUA_LWIP_TAP || defined(ELUA_PLATFORM_BONFIRE)
   ip4_addr_t ip, mask, gw, dns;
 #define CONFIG_IP(dst, k) IP4_ADDR(&dst, k##0, k##1, k##2, k##3)
   CONFIG_IP(ip, ELUA_CONF_IPADDR);
@@ -88,7 +130,14 @@ int elua_lwip_init(void) {
   netif_set_default(&eth);
   netif_set_up(&eth);
   netif_set_link_up(&eth);
+#ifdef ELUA_PLATFORM_BONFIRE
+  elua_int_set_c_handler(INT_ETHERNET_RECV, rx_irq);
+  platform_cpu_set_interrupt(INT_ETHERNET_RECV, 0, PLATFORM_CPU_ENABLE);
+  if (dhcp_start(&eth) != ERR_OK)
+    return -1;
+#else
   dns_setserver(0, &dns);
+#endif
 #endif
   ready = 1;
   return 0;

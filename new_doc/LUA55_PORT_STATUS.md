@@ -17,7 +17,7 @@ eLua board or module has been validated with Lua 5.5.
   Lua 5.5 test selection, including an interactive FAT SD-card image.
 * The Bonfire Arty profiles select Newlib or Picolibc through
   `libc=auto|newlib|picolibc` after their RISC-V compiler is known. Spike keeps
-  its existing Picolibc configuration. Bonfire networking awaits the EtherLite port.
+  its existing Picolibc configuration. Bonfire Arty uses lwIP over EtherLite.
 
 ## Non-negotiable design decisions
 
@@ -89,7 +89,7 @@ for the `pd` example and the required porting checklist.
 | `src/modules/` | Shared eLua C modules.  Whether a module is visible at runtime still depends on board configuration. |
 | `boards/known/sim.lua` | Primary host regression configuration. |
 | `boards/known/bonfire_arty_minimal.lua` | Minimal, no-network Bonfire Arty Lua 5.5-oriented profile. |
-| `boards/known/bonfire_arty_work.lua` | Development profile with UART. Networking temporarily disabled. |
+| `boards/known/bonfire_arty_work.lua` | Development profile with UART. EtherLite with lwIP and DHCP. |
 | `src/platform/riscv32spike/conf.lua` | Spike/Picolibc RISC-V compiler and linker settings. |
 | `src/platform/bonfire/conf.lua` | Bonfire build settings, including no-network Arty C-library paths. |
 | `tests/run_lua55_sim_tests.sh` | Isolated automated simulator regression runner. |
@@ -180,7 +180,7 @@ startup/linker configuration for both supported C libraries.
 
 ### Bonfire Arty work profile
 
-Both Arty development profiles omit networking during [lwIP simulator validation](LWIP.md).
+Both Arty development profiles include [lwIP networking](BONFIRE_ARTY_HARDWARE.md).
 
 Build it with the normal RISC-V C-library selection:
 

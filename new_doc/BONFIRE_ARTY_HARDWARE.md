@@ -14,7 +14,7 @@ Arty boards or boot-monitor installations.
 | Serial speed | 500000 baud |
 | Boot-monitor TFTP host | `192.168.26.127` |
 | eLua load address | `0x10000` |
-| RISC-V toolchain | `/home/thomas/opt/riscv-gnu-toolchain/bin/riscv64-unknown-elf-*` |
+| RISC-V toolchain | `riscv64-unknown-elf-* (GCC 14.2, Picolibc on Debian 13)` |
 
 Use a serial-terminal program configured for `/dev/ttyUSB1` at 500000 baud.
 After a reset, this UART initially shows the Bonfire boot monitor. No manual
@@ -28,64 +28,49 @@ Use the repository-root script for the local `bonfire_arty_work` board:
 ./build_reset_load_bonfire_arty_work.sh
 ```
 
-This is the canonical local workflow. It builds the selected `bonfire_arty_work`
-PicoTCP-NG loopback profile, then uses the local Bare-Metal toolchain
-rather than the system `riscv64-linux-gnu-*` compiler, incrementally builds the
-current Lua 5.5 target without cleaning, creates the raw binary in the normal
-repository-root output location, resets the FPGA, waits for the boot monitor
-to answer at `192.168.26.127`, and uploads the binary as `!10000` to load and
-run it at `0x10000`.
+For a remote board, set `ARTY_SSH_HOST` to a local SSH alias and run
+the same script. Keep the alias configuration in ~/.ssh/config. The bare-metal
+build and objcopy run locally. The remote mode streams the binary to a temporary
+file on the hardware host, checks the byte count and removes it on exit.
+The hardware host needs openFPGALoader, ping and curl with TFTP support.
 
-Do not reconstruct these steps manually for ordinary local build-and-test
-iterations. The script has hardware side effects: it resets the FPGA and
-starts the newly built firmware. After it finishes, verify eLua through
-`/dev/ttyUSB1`; a successful TFTP transfer alone does not prove that eLua
-booted.
-
-The boot monitor's TFTP transfer is separate from eLua's PicoTCP-NG stack;
-a successful upload does not validate eLua networking. The
-`load-elua-bonfire-arty-tftp` skill uses this script for the local work
-profile. Use its generic TFTP procedures only for a different explicitly
-selected board profile or transfer mode.
+The script resets the FPGA, waits for the boot monitor at `BONFIRE_HOST`
+(default `192.168.26.127`) and uploads to `!10000` for execution in RAM.
+Verify the eLua prompt on the serial console. The monitor has its own network
+stack and its lease does not establish that eLua obtained an address.
 
 ## Ethernet, DHCP, and DNS checks
 
-`bonfire_arty_work` enables EtherLite Ethernet, PicoTCP-NG internal loopback,
-DHCP, and DNS. Connect the board to a DHCP/DNS-capable LAN before booting.
-The serial boot log should include `PicoTCP-NG: DHCP lease installed`; without
-a lease, negotiation continues in the background and loopback remains usable.
+The two networked Arty profiles use lwIP 2.2.1, the existing EtherLite MAC
+and IPv4 DHCP. The receive interrupt copies frames to a seven-frame queue.
+The cooperative poll processes packets, timeouts and loopback. Loopback
+remains available while waiting for a lease. The link flag reflects driver
+initialization, not a physical PHY measurement. The cycle counter supplies
+non-cryptographic randomness. See [the net API](LWIP.md).
 
-At the eLua Lua prompt, print the selected physical lease address and perform
-a bounded DNS lookup:
+Check these commands on a DHCP-enabled test LAN, replacing the DNS name
+with a known local name:
 
-```lua
-local net = require "net"
-print(net.unpackip(net.local_ip(), "*s"))
-local ip = net.lookup("your-controlled-dns-name.example")
-print(net.unpackip(ip, "*s"))
+```text
+net status
+ping -c 1 127.0.0.1
+ping -c 2 fritz.box
+lua -e "print(net.unpackip(net.local_ip(), '*s'))"
 ```
 
-`net.lookup` returns zero for an unresolved name or a DNS timeout. Numeric IPv4
-strings continue to work without DNS. `net.nameserver(ip, "add")` and
-`net.nameserver(ip, "delete")` manage PicoTCP-NG nameservers; `ip` is the
-integer form returned by `net.packip`. Do not use the boot monitor's TFTP
-address as proof of eLua networking: boot-monitor TFTP is a separate stack.
-
-The generic PicoTCP-NG driver uses eLua's Ethernet interrupt dispatch and a
-software receive FIFO; it does not call PicoTCP or Lua from the hardware IRQ.
-`net.get_driver_stats()` returns received-frame and FIFO-overflow counters in
-the buffered profile.
+Expect an active lease, nonzero address and the gateway and DNS servers
+offered by the LAN. Confirm the Lua address matches the Ethernet interface.
 
 ## eLua TFTP server
 
-The `tftp` shell command starts the PicoTCP-NG TFTP server on UDP port 69. Run
+The `tftp` shell command starts the lwIP TFTP server on UDP port 69. Run
 it only after the DHCP lease is installed and create the serving directory
 first:
 
 ```text
 mkdir /mmc/tftp
- tftp
-TFTP: server listening on UDP port 69 at /mmc/tftp/
+tftp
+TFTP: serving /mmc/tftp/ on UDP 69
 ```
 
 The command starts one server for the running firmware; a second invocation
@@ -101,13 +86,25 @@ busybox tftp -g -r known.txt -l /tmp/known.txt <arty-dhcp-ip>
 busybox tftp -p -l /tmp/send.txt -r upload.txt <arty-dhcp-ip>
 ```
 
-The server accepts only nonempty simple basenames made from letters, digits,
+The server accepts only simple basenames of 1–20 bytes made from letters, digits,
 `.`, `_`, and `-`; it rejects absolute paths, directory separators, `.` and
-`..`. Consequently both reads and writes stay below `/mmc/tftp`. Read failures,
-missing files, unsafe names, local write failures, aborted peers, and a failed
-or duplicate listen operation produce `TFTP:` diagnostics on the serial
-console. Transfers are processed by PicoTCP-NG during normal stack polling;
-the EtherLite ISR never invokes the service, PicoTCP-NG, or Lua.
+`..`. Consequently both reads and writes stay below `/mmc/tftp`. The server supports a single octet-mode
+transfer at a time. Clients receive TFTP errors for invalid names, missing
+files or concurrent requests. Use `tftp stop` when done. An interrupted write
+can leave a partial file.
+
+For the TCP/UDP hardware test, choose an unused filename and run on the LAN
+peer with ARTY_IP set to the current firmware lease:
+
+```sh
+curl --tftp-no-options -T tests/lwip_arty.lua "tftp://$ARTY_IP/echo33.lua"
+# On the board run: lua /mmc/tftp/echo33.lua
+# After ARTY_TEST_READY, within 60 seconds:
+python3 tests/lwip_arty.py "$ARTY_IP"
+```
+
+Verify 1000 round trips and ARTY_TEST_PASS on UART. Remove the test file
+with `rm /mmc/tftp/echo33.lua` in the eLua shell.
 
 TFTP has no authentication, confidentiality, or integrity protection. Anyone
 who can reach UDP port 69 on the selected network can read permitted files or
