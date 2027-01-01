@@ -9,6 +9,7 @@
 #include "pico_socket.h"
 #include "pico_ipv4.h"
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -69,8 +70,15 @@ int elua_agent_send(uint8_t opcode, const void *payload, size_t size)
 static int begin_handshake(void)
 {
   uint8_t nonce[16];
+  char headers[160];
+  int count;
   if (!agent_random_bytes(nonce, sizeof(nonce))) return 0;
-  queued = agent_handshake_request(tx, sizeof(tx), host, port, key, nonce, accept_key);
+  count = snprintf(headers, sizeof(headers),
+                   "Authorization: Bearer %s\r\nX-ELua-Agent-Protocol: 1\r\n", key);
+  if (count < 0 || (size_t)count >= sizeof(headers)) return 0;
+  queued = agent_handshake_request(tx, sizeof(tx), host, port,
+                                   "/v1/agent/connect", headers, nonce, accept_key);
+  memset(headers, 0, sizeof(headers));
   if (!queued) return 0;
   sent = 0;
   state = UPGRADE;

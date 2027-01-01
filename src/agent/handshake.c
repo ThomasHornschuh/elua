@@ -5,22 +5,31 @@
 #include <strings.h>
 
 size_t agent_handshake_request(uint8_t *output, size_t capacity,
-                               const char *host, unsigned port, const char *key,
-                               const uint8_t nonce[16], char accept[29])
+                               const char *host, unsigned port, const char *path,
+                               const char *extra_headers, const uint8_t nonce[16],
+                               char accept[29])
 {
   char encoded[25];
   int count;
+  size_t headers_length;
+  if (!output || !host || !path || !extra_headers || !nonce || !accept ||
+      path[0] != '/' || strpbrk(path, " \r\n") || strpbrk(host, " \r\n"))
+    return 0;
+  headers_length = strlen(extra_headers);
+  if (headers_length && (headers_length < 2 ||
+      strcmp(extra_headers + headers_length - 2, "\r\n") ||
+      strstr(extra_headers, "\r\n\r\n")))
+    return 0;
   elua_agent_keys(nonce, encoded, accept);
   count = snprintf((char *)output, capacity,
-                   "GET /v1/agent/connect HTTP/1.1\r\n"
+                   "GET %s HTTP/1.1\r\n"
                    "Host: %s:%u\r\n"
                    "Upgrade: websocket\r\n"
                    "Connection: Upgrade\r\n"
                    "Sec-WebSocket-Version: 13\r\n"
                    "Sec-WebSocket-Key: %s\r\n"
-                   "Authorization: Bearer %s\r\n"
-                   "X-ELua-Agent-Protocol: 1\r\n\r\n",
-                   host, port, encoded, key);
+                   "%s\r\n",
+                   path, host, port, encoded, extra_headers);
   return count < 0 || (size_t)count >= capacity ? 0 : (size_t)count;
 }
 

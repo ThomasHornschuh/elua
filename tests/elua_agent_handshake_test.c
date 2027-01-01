@@ -13,10 +13,13 @@ int main(void)
                       "Upgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n"
                       "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
   length = agent_handshake_request(request, sizeof(request), "192.0.2.1", 80,
-                                   "test-key", nonce, accept);
+                                   "/chat", "X-Test: value\r\n", nonce, accept);
   assert(length && !strcmp(accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
-  assert(strstr((char *)request, "Authorization: Bearer test-key\r\n"));
-  assert(!agent_handshake_request(request, 5, "192.0.2.1", 80, "key", nonce, accept));
+  assert(strstr((char *)request, "GET /chat HTTP/1.1\r\n"));
+  assert(strstr((char *)request, "X-Test: value\r\n"));
+  assert(!strstr((char *)request, "Authorization:"));
+  assert(!agent_handshake_request(request, 5, "192.0.2.1", 80, "/chat", "", nonce, accept));
+  assert(!agent_handshake_request(request, sizeof(request), "192.0.2.1", 80, "/chat\r\nInjected:", "", nonce, accept));
   length = strlen(valid);
   memcpy(response, valid, length);
   response[length] = 0x89;
