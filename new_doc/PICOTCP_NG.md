@@ -155,6 +155,17 @@ and process timeouts and prints `PASS:` only after the known TCP request and
 response complete and the interface is removed. Ordinary simulator tests and
 the unprivileged build do not invoke this helper or require TAP privileges.
 
+To run the same check without `sudo`, start it in private namespaces:
+
+```sh
+ELUA_TAP_REUSE=1 bash tests/with_tap_netns.sh bash tests/picotcp_sim_tcp.sh
+```
+
+`tests/with_tap_netns.sh` creates `elua0` for any command and discards it
+afterwards, leaving the host network unchanged. It requires unprivileged user
+namespaces and a `/dev/net/tun` that your user can read and write (usually mode
+`0666`).
+
 The check establishes local TCP/IP connectivity only. It does not validate
 Internet access, DHCP, DNS, hardware Ethernet, or Bonfire interoperability.
 

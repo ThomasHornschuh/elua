@@ -107,6 +107,8 @@ eLua interrupt-queue operation runs in signal context. Consequently callbacks
 run only while Lua bytecode is executing. Ticks that occur while the simulator
 is blocked are delivered or coalesced when it resumes normal Lua execution;
 there is no real-time callback-latency or exact delivery-count guarantee.
+The automated simulator regression runner does not currently test timer match
+interrupt delivery.
 
 ## Optional PicoTCP-NG TAP profile
 
