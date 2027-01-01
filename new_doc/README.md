@@ -110,6 +110,9 @@ including a `pd` walkthrough and a coding-agent checklist, see
 
 See [lwIP profiles](LWIP.md) for simulator networking. The standard sim build remains network-free.
 
+- [Lua net API and migration from PicoTCP-NG](LWIP_NET_API.md)
+- [lwIP integration on Linux sim and Bonfire Arty](LWIP_INTEGRATION.md)
+
 For the Lua 5.5 architecture, target status, Picolibc policy, deliberate
 compatibility boundaries, and follow-up-agent handover, see
 [Lua 5.5 port status](LUA55_PORT_STATUS.md).  For RISC-V Newlib versus

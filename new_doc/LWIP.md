@@ -1,5 +1,8 @@
 # Lua 5.5 simulator networking
 
+See the [Lua net API and migration guide](LWIP_NET_API.md) and the
+[technical integration guide](LWIP_INTEGRATION.md) for both Linux and Arty.
+
 The default sim board stays offline. The two optional Linux profiles use
 [lwIP 2.2.1](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95)
 under the terms in [LICENSE.lwip](../LICENSE.lwip). Include this notice when
