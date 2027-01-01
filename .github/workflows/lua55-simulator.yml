@@ -31,11 +31,12 @@ jobs:
       - name: Verify Lua 5.1 module search path
         run: lua5.1 -e 'require("lfs"); require("pack"); require("md5")'
 
-      - name: Build Lua 5.5 simulator
+      - name: Build network-free Lua 5.5 simulator
         run: |
           set -o pipefail
           bash tests/check_lua55_sim_warnings.sh .build-ci-sim-lua55 \
             2>&1 | tee build.log
+          test -x ./elua_lua_sim.elf
 
       - name: Run curated simulator tests
         run: |
